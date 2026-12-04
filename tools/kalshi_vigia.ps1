@@ -525,6 +525,35 @@ while ((Get-Date) -lt $limite) {
                 elseif ($dnE -ge 5 -and $dnE -le 95 -and ((100 - $justoUp) - $dnE) -ge 10) { Anotar-Practica $m.ticker 'VALOR JUSTO' 'Down' $dnE $minRE }
             }
         } catch { }
+        # 7) POLY DIFERENTE (3/12, idea de Zalo al ver RamStocked; solo BTC, plata de mentira): Polymarket tiene el mismo
+        #    mercado de BTC de 15 min (mismas ventanas, resuelve con Chainlink). Cada 10 s se lee su precio del Up (punto
+        #    medio del libro, API publica y gratis). Si Polymarket le da a un lado 10c+ mas que lo que cobra Kalshi (2+ min,
+        #    10-90c), compra ese lado en Kalshi y aguanta al cierre. Todo queda en registros\poly_btc_log.csv para medir otros cortes.
+        if ($Moneda -eq 'BTC') {
+            try {
+                if (-not $script:polyT -or ($ahora - $script:polyT).TotalSeconds -ge 10) {
+                    $script:polyT = $ahora
+                    if ($script:polyTk -ne $m.ticker) {
+                        $script:polyTk = $m.ticker; $script:polyTok = $null
+                        $tsP = ([DateTimeOffset]([datetime]$m.close_time).ToUniversalTime()).ToUnixTimeSeconds() - 900
+                        $evP = Invoke-RestMethod "https://gamma-api.polymarket.com/events?slug=btc-updown-15m-$tsP" -Headers $h -TimeoutSec 5
+                        if ($evP) { $script:polyTok = ($evP[0].markets[0].clobTokenIds | ConvertFrom-Json)[0] }
+                    }
+                    if ($script:polyTok) {
+                        $polyUp = [Math]::Round([double]::Parse((Invoke-RestMethod "https://clob.polymarket.com/midpoint?token_id=$($script:polyTok)" -Headers $h -TimeoutSec 4).mid, $inv) * 100, 1)
+                        $upP = [Math]::Round([double]::Parse($m.yes_ask_dollars, $inv) * 100, 1); $dnP = [Math]::Round([double]::Parse($m.no_ask_dollars, $inv) * 100, 1)
+                        $minP = (([datetime]$m.close_time).ToUniversalTime() - $ahora.ToUniversalTime()).TotalMinutes
+                        $fPo = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\poly_btc_log.csv"
+                        if (-not (Test-Path $fPo)) { Add-Content $fPo "hora,ticker,kalshi_up_ask,kalshi_down_ask,poly_up_mid,min_rest" -Encoding UTF8 }
+                        Add-Content $fPo ("{0},{1},{2},{3},{4},{5}" -f $ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv), $m.ticker, (F $upP '0.0'), (F $dnP '0.0'), (F $polyUp '0.0'), (F $minP '0.0')) -Encoding UTF8
+                        if ($minP -ge 2 -and $polyUp -gt 0 -and $polyUp -lt 100) {
+                            if ($upP -ge 10 -and $upP -le 90 -and ($polyUp - $upP) -ge 10) { Anotar-Practica $m.ticker 'POLY DIFERENTE' 'Up' $upP $minP }
+                            elseif ($dnP -ge 10 -and $dnP -le 90 -and ((100 - $polyUp) - $dnP) -ge 10) { Anotar-Practica $m.ticker 'POLY DIFERENTE' 'Down' $dnP $minP }
+                        }
+                    }
+                }
+            } catch { }
+        }
         # NEAR BAJADA/SUBIDA SOSTENIDA (29/11): NEAR se movio 0.15%+ en ~2.5-3 min (en el vigia de BTC lo hace la regla de BTC)
         if ($Moneda -ne "BTC" -and $segN3 -ge 150 -and [Math]::Abs($near3) -ge 0.15) {
             $dolN = $p - $nearHist[0].P
