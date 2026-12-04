@@ -1,0 +1,6 @@
+# secretos y archivos de trabajo del vigia: nunca al repo
+registros/.*
+*.out
+*.err
+registros/vigia_*_log.csv
+registros/*.tmp

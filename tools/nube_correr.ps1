@@ -1,0 +1,53 @@
+# nube_correr.ps1 - Corre los dos vigias (NEAR y BTC) en GitHub Actions durante -Minutos y guarda la practica en el repo.
+# Practica con plata de MENTIRA: solo lee datos publicos de Kalshi y de exchanges; nunca compra nada.
+# Lo lanza .github/workflows/vigias.yml. Cada 15 min (y al final): corre el resumen de practica y sube los CSV.
+param([int]$Minutos = 340)
+$ErrorActionPreference = 'Continue'
+$raiz = Split-Path $PSScriptRoot -Parent
+Set-Location $raiz
+$reg = Join-Path $raiz "registros"
+
+# Canal de avisos (secreto de GitHub): se escribe solo en el disco del runner, nunca en el repo (.gitignore)
+if ($env:NTFY_TOPIC) { [IO.File]::WriteAllText((Join-Path $reg ".ntfy_topic"), $env:NTFY_TOPIC.Trim()) }
+
+function Guardar([string]$msg) {
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "kalshi_practica.ps1") | Out-Null
+    git add registros/*.csv registros/logs 2>$null
+    git diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) {
+        git commit -q -m $msg
+        for ($i = 0; $i -lt 3; $i++) {
+            git pull -q --rebase -X theirs origin main
+            git push -q origin HEAD:main
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 10
+        }
+    }
+}
+
+$comunes = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\kalshi_vigia.ps1', '-Continuo', '-DejarDormir', '-Segundos', '2', '-MaxMinutos', "$Minutos")
+$pN = Start-Process powershell -ArgumentList $comunes -NoNewWindow -PassThru -RedirectStandardOutput "vigia_near.out" -RedirectStandardError "vigia_near.err"
+$pB = Start-Process powershell -ArgumentList ($comunes + @('-Moneda', 'BTC', '-SoloTren')) -NoNewWindow -PassThru -RedirectStandardOutput "vigia_btc.out" -RedirectStandardError "vigia_btc.err"
+Write-Output "Vigias prendidos a las $(Get-Date -Format 'HH:mm') (hora de Los Angeles), por $Minutos min."
+
+$fin = (Get-Date).AddMinutes($Minutos + 2)
+while ((Get-Date) -lt $fin -and -not ($pN.HasExited -and $pB.HasExited)) {
+    Start-Sleep ([int][Math]::Max(5, [Math]::Min(900, ($fin - (Get-Date)).TotalSeconds)))
+    foreach ($m in 'near', 'btc') {
+        $l = Join-Path $reg "vigia_${m}_log.csv"
+        $hace = if (Test-Path $l) { [math]::Round(((Get-Date) - (Get-Item $l).LastWriteTime).TotalSeconds) } else { -1 }
+        Write-Output "$(Get-Date -Format 'HH:mm') vigia $m`: ultimo registro hace $hace s"
+    }
+    Guardar "practica: datos de la nube $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+}
+foreach ($p in $pN, $pB) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+
+# Los registros segundo a segundo de esta corrida van a registros/logs (uno por corrida, para medir estrategias despues)
+$sello = Get-Date -Format 'yyyy-MM-dd_HHmm'
+foreach ($m in 'near', 'btc') {
+    $l = Join-Path $reg "vigia_${m}_log.csv"
+    if (Test-Path $l) { Move-Item $l (Join-Path $reg "logs\${sello}_${m}.csv") -Force }
+}
+Guardar "practica: fin de corrida $sello"
+foreach ($f in 'vigia_near.err', 'vigia_btc.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
+Write-Output "Listo."

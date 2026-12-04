@@ -1,0 +1,39 @@
+name: vigias
+
+# Vigias de practica de Kalshi (NEAR y BTC, mercados de 15 min) las 24 h. Plata de MENTIRA: solo leen datos publicos.
+# Cada corrida dura ~5 h 40 min. El horario arranca una cada hora: si ya hay una corriendo, queda 1 en espera y
+# sale apenas termina la anterior (concurrency), asi casi no hay huecos.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: "Minutos que corren los vigias"
+        default: "340"
+
+concurrency:
+  group: vigias
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  vigias:
+    runs-on: windows-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hora de Los Angeles
+        shell: powershell
+        run: tzutil /s "Pacific Standard Time"
+      - name: Correr vigias
+        shell: powershell
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $min = if ("${{ github.event.inputs.minutos }}") { [int]"${{ github.event.inputs.minutos }}" } else { 340 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\nube_correr.ps1 -Minutos $min
