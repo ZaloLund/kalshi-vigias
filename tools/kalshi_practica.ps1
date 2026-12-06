@@ -106,6 +106,8 @@ function Veredicto([double[]]$v) {
 
 $periodo = if ($Dias -gt 0) { "ultimos $Dias dia(s)" } else { "desde el inicio ($($compras[0].T.ToString('d MMM', $inv)))" }
 "=== BOT DE PRACTICA (plata de mentira, 1 contrato por senal) - $periodo ==="
+# MODO REALISTA (6/12): una linea con la banca aparte de $40 (detalle: tools\kalshi_realista.ps1)
+if (-not $Archivo) { try { & (Join-Path $PSScriptRoot 'kalshi_realista.ps1') -Dias $Dias -Resumen } catch { "REALISTA: no se pudo leer ($($_.Exception.Message))" } }
 ""
 # ---------- RESULTADO POR DIA (3/12) ----------
 # Todas las operaciones cerradas: compras al cierre + scalping, CON comision. Banca de $50 que sube o baja con cada una.

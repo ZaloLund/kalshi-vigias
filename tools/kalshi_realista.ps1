@@ -1,0 +1,117 @@
+# kalshi_realista.ps1 - Resumen de Zeta REALISTA (Zeta = nombre del bot, 6/12): MODO REALISTA del bot de practica de BTC (6/12, OK de Zalo). Plata de MENTIRA:
+# nunca se manda una orden ni se toca una cuenta. El vigia de BTC anota en registros\practica_realista.csv cada compra
+# que simula como si fuera real: con el atraso medido (lectura + decision + envio), comprando al ask con la profundidad
+# del libro (hasta un tope de ask de la senal + 2c), comision real de Kalshi, hasta $3 por compra y banca aparte de $40.
+# Solo reglas PROBADAS de BTC + ADELANTO 0.08/0.12. Se aguanta al cierre (paga $1 por contrato si gana).
+# Esta tool lista cada compra (hora, regla, lado, entrada, salida, gano/perdio y la banca despues), las "no llenadas" con
+# su motivo, y compara cada dia con la simulacion actual (1 contrato al ask del segundo de la senal) de las MISMAS senales.
+# Uso: powershell -ExecutionPolicy Bypass -File tools\kalshi_realista.ps1 [-Dias 1] [-Resumen]   (-Resumen = 1 linea)
+
+param([int]$Dias = 0, [switch]$Resumen)
+$ErrorActionPreference = 'Stop'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$reg = Join-Path (Split-Path $PSScriptRoot -Parent) "registros"
+$fRe = Join-Path $reg "practica_realista.csv"
+$BancaIni = 40.0
+if (-not (Test-Path $fRe)) { "Zeta REALISTA: todavia sin compras (corre desde el 6/12, solo BTC y reglas PROBADAS + ADELANTO)."; return }
+
+$res = @{}
+$fR = Join-Path $reg "practica_resultados.csv"
+if (Test-Path $fR) { foreach ($r in (Import-Csv $fR)) { if ($r.result -in 'yes', 'no') { $res[$r.ticker] = $r.result } } }
+function Get-Resultado([string]$tk) {
+    if ($res.ContainsKey($tk)) { return $res[$tk] }
+    try {
+        $mk = (Invoke-RestMethod "https://api.elections.kalshi.com/trade-api/v2/markets/$tk" -Headers @{ 'User-Agent' = 'practica-script' } -TimeoutSec 8).market
+        if ($mk.result -in 'yes', 'no') { $res[$tk] = $mk.result; return $mk.result }
+    } catch { }
+    $res[$tk] = $null; $null
+}
+function Comision([double]$pc) { if ($pc -le 0 -or $pc -ge 100) { return 0 }; $q = $pc / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) / 100 }
+$D = { param($s) [double]::Parse($s, $inv) }
+$plata = { param($v) "{0}`${1}" -f $(if ($v -ge 0) { '+' } else { '-' }), [Math]::Abs($v).ToString('0.00', $inv) }
+$cent = { param($v) "{0}{1}c" -f $(if ($v -ge 0) { '+' } else { '-' }), [Math]::Abs($v).ToString('0.0', $inv) }
+
+# Simulacion actual de las mismas senales (practica_compras: 1 contrato al ask del segundo de la senal)
+$sim = @{}
+$fC = Join-Path $reg "practica_compras.csv"
+if (Test-Path $fC) { foreach ($c in (Import-Csv $fC)) { if ($c.moneda -eq 'BTC') { $sim["$($c.ticker)|$($c.regla)|$($c.lado)"] = & $D $c.precio_c } } }
+
+$idx = 0
+$ops = @(Import-Csv $fRe | ForEach-Object {
+    $idx++
+    $t = [datetime]::ParseExact($_.hora_senal, 'yyyy-MM-dd HH:mm:ss', $inv)
+    $cant = [int]$_.contratos; $costo = & $D $_.costo_usd; $com = & $D $_.comision_usd
+    $r = Get-Resultado $_.ticker
+    $gano = if ($r) { ($r -eq 'yes') -eq ($_.lado -eq 'Up') } else { $null }
+    $neto = if ($cant -gt 0 -and $null -ne $gano) { $(if ($gano) { $cant } else { 0 }) - $costo - $com } else { $null }
+    $k = "$($_.ticker)|$($_.regla)|$($_.lado)"
+    $pSim = if ($sim.ContainsKey($k)) { $sim[$k] } else { & $D $_.ask_senal_c }
+    $netoSim = if ($null -ne $gano) { $(if ($gano) { (100 - $pSim) / 100 } else { -$pSim / 100 }) - (Comision $pSim) } else { $null }
+    [pscustomobject]@{ T = $t; Ticker = $_.ticker; Regla = $_.regla; Lado = $_.lado; Cant = $cant; Precio = & $D $_.precio_prom_c
+        AskS = & $D $_.ask_senal_c; AskD = & $D $_.ask_despues_c; Tope = & $D $_.tope_c; Costo = $costo; Com = $com; Atraso = & $D $_.atraso_s
+        Estado = $_.estado; Motivo = $_.motivo; Gano = $gano; Neto = $neto; NetoSim = $netoSim; Idx = $idx }
+} | Sort-Object T, Idx)
+
+# Banca en orden (siempre desde el inicio): sube o baja cuando la compra se resuelve
+$banca = $BancaIni
+foreach ($o in $ops) {
+    if ($null -ne $o.Neto) { $banca += $o.Neto }
+    $o | Add-Member -NotePropertyName Banca -NotePropertyValue $(if ($null -ne $o.Neto) { $banca } else { $null })
+}
+$abiertasCosto = (($ops | Where-Object { $_.Cant -gt 0 -and $null -eq $_.Neto } | ForEach-Object { $_.Costo + $_.Com }) | Measure-Object -Sum).Sum
+$libre = $banca - [double]$abiertasCosto
+
+$desde = if ($Dias -gt 0) { (Get-Date).Date.AddDays(1 - $Dias) } else { [datetime]::MinValue }
+$sel = @($ops | Where-Object { $_.T -ge $desde })
+$llen = @($sel | Where-Object { $_.Cant -gt 0 })
+$noL = @($sel | Where-Object { $_.Cant -eq 0 })
+$parc = @($sel | Where-Object Estado -eq 'parcial')
+$prom = { param($xs, $f) if (@($xs).Count) { (@($xs | ForEach-Object $f) | Measure-Object -Average).Average } else { 0 } }
+$cAtraso = & $prom $llen { $_.AskD - $_.AskS }          # cuanto cambio el ask mientras llegaba la orden
+$cLibro = & $prom $llen { $_.Precio - $_.AskD }         # cuanto de mas por tener que ir a niveles siguientes del libro
+$sAtraso = & $prom $sel { $_.Atraso }
+$cNoL = & $prom $noL { if ($_.AskD -ge 0) { $_.AskD - $_.AskS } else { 0 } }   # en las no llenadas: cuanto se habia ido el ask
+$nAb = @($ops | Where-Object { $_.Cant -gt 0 -and $null -eq $_.Neto }).Count
+$cerr = @($llen | Where-Object { $null -ne $_.Neto })
+$cxR = if ($cerr.Count) { (($cerr | Measure-Object Neto -Sum).Sum) / (($cerr | Measure-Object Cant -Sum).Sum) * 100 } else { 0 }
+$cmpS = @($sel | Where-Object { $null -ne $_.NetoSim })
+$cxS = if ($cmpS.Count) { ($cmpS | Measure-Object NetoSim -Sum).Sum / $cmpS.Count * 100 } else { 0 }
+
+$linea = "Zeta REALISTA (banca aparte de `$40): banca `${0} ({1}; libre `${10} con {11} abiertas), {2} compras ({3} parciales), {4} no llenadas (el ask se habia ido {12}), precio de entrada vs senal: {5} por atraso y {6} por libro (+ = pago mas) (atraso promedio {7} s) | ganancia por contrato: realista {8} vs simulacion actual {9}" -f `
+    $banca.ToString('0.00', $inv), (& $plata ($banca - $BancaIni)), $llen.Count, $parc.Count, $noL.Count, (& $cent $cAtraso), (& $cent $cLibro), $sAtraso.ToString('0.0', $inv), (& $cent $cxR), (& $cent $cxS), $libre.ToString('0.00', $inv), $nAb, (& $cent $cNoL)
+if ($Resumen) { $linea; return }
+
+$periodo = if ($Dias -gt 0) { "ultimos $Dias dia(s)" } else { "desde el inicio" }
+"=== Zeta REALISTA - BTC (plata de MENTIRA, nunca se manda una orden) - $periodo ==="
+$linea
+"Banca libre ahora: `$$($libre.ToString('0.00', $inv)) (lo que esta en compras abiertas no se puede usar hasta el cierre)."
+""
+"=== POR DIA: REALISTA vs SIMULACION ACTUAL (mismas senales; la simulacion compra 1 contrato al ask del segundo de la senal) ==="
+"{0,-7} {1,7} {2,8} {3,7} {4,9} {5,10} {6,9} | {7,10} {8,11}" -f 'Dia', 'Senales', 'Llenadas', 'No llen', 'Contratos', 'REALISTA', 'Banca', 'c/contr R', 'SIM c/contr'
+$bD = $BancaIni
+foreach ($o in ($ops | Where-Object { $_.T -lt $desde })) { if ($null -ne $o.Neto) { $bD += $o.Neto } }
+foreach ($d in ($sel | Group-Object { $_.T.Date.ToString('yyyy-MM-dd') } | Sort-Object Name)) {
+    $x = @($d.Group); $xl = @($x | Where-Object { $_.Cant -gt 0 }); $xc = @($xl | Where-Object { $null -ne $_.Neto })
+    $nR = [double](($xc | Measure-Object Neto -Sum).Sum); $bD += $nR
+    $cR = if ($xc.Count) { $nR / (($xc | Measure-Object Cant -Sum).Sum) * 100 } else { 0 }
+    $xs = @($x | Where-Object { $null -ne $_.NetoSim }); $cS = if ($xs.Count) { ($xs | Measure-Object NetoSim -Sum).Sum / $xs.Count * 100 } else { 0 }
+    $ab = @($xl | Where-Object { $null -eq $_.Neto }).Count
+    "{0,-7} {1,7} {2,8} {3,7} {4,9} {5,10} {6,9} | {7,10} {8,11}{9}" -f ([datetime]$d.Name).ToString('d MMM', $inv), $x.Count, $xl.Count, ($x.Count - $xl.Count), (($xl | Measure-Object Cant -Sum).Sum + 0), (& $plata $nR), ('$' + $bD.ToString('0.00', $inv)), (& $cent $cR), (& $cent $cS), $(if ($ab) { "  (+$ab abiertas)" } else { '' })
+}
+""
+"=== CADA COMPRA (entrada = contratos x precio promedio; salida = 100c si gano, 0c si perdio) ==="
+"{0,-14} {1,-18} {2,-5} {3,6} {4,-13} {5,8} {6,9} {7,9} {8,7}" -f 'Hora', 'Regla', 'Lado', 'Senal', 'Entrada', 'Salida', 'Gano/perd', 'Banca', 'Atraso'
+foreach ($o in ($sel | Where-Object { $_.Cant -gt 0 })) {
+    $sal = if ($null -eq $o.Gano) { 'abierta' } elseif ($o.Gano) { '100c' } else { '0c' }
+    "{0,-14} {1,-18} {2,-5} {3,5}c {4,-13} {5,8} {6,9} {7,9} {8,6}s{9}" -f $o.T.ToString('d/M h:mm tt', $inv), $o.Regla, $o.Lado, $o.AskS.ToString('0', $inv), ("{0} x {1}c" -f $o.Cant, $o.Precio.ToString('0.0', $inv)), $sal,
+        $(if ($null -ne $o.Neto) { & $plata $o.Neto } else { '--' }), $(if ($null -ne $o.Banca) { '$' + $o.Banca.ToString('0.00', $inv) } else { '--' }), $o.Atraso.ToString('0.0', $inv), $(if ($o.Estado -eq 'parcial') { "  (parcial: $($o.Motivo))" } else { '' })
+}
+if ($noL.Count) {
+    ""
+    "=== NO LLENADAS ($($noL.Count)) ==="
+    foreach ($o in $noL) { "{0,-14} {1,-18} {2,-5} senal {3}c -> {4}" -f $o.T.ToString('d/M h:mm tt', $inv), $o.Regla, $o.Lado, $o.AskS.ToString('0', $inv), $o.Motivo }
+}
+""
+"Atraso = segundos entre que se leyo el mercado que dio la senal y que la orden habria llegado (lectura + decision + envio)."
+"'por atraso' = cuanto subio el ask en ese tiempo; 'por libro' = cuanto de mas por comprar en niveles siguientes. Tope = ask de la senal + 2c."
+"Ojo (6/12): el ask de /markets (el que usa la simulacion actual) puede estar viejo varios segundos; el libro (/orderbook) es el precio real. Por eso Zeta REALISTA compra con el libro."

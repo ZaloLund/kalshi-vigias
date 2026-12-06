@@ -12,6 +12,7 @@ if ($env:NTFY_TOPIC) { [IO.File]::WriteAllText((Join-Path $reg ".ntfy_topic"), $
 
 function Guardar([string]$msg) {
     powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "kalshi_practica.ps1") | Out-Null
+    # registros/*.csv incluye practica_realista.csv (MODO REALISTA, 6/12) y practica_confianza.csv
     git add registros/*.csv registros/logs 2>$null
     git diff --cached --quiet
     if ($LASTEXITCODE -ne 0) {

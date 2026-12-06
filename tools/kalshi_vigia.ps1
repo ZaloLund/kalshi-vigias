@@ -111,6 +111,8 @@ function Show-Aviso([string]$texto) {
     # ni en la PC ni en el celular. Lo crea tools\vigias_auto.ps1 al iniciar sesion; «avisos» lo borra.
     $regA = Join-Path (Split-Path $PSScriptRoot -Parent) "registros"
     if (Test-Path (Join-Path $regA ".silencio")) { return }
+    # 6/12 (pedido de Zalo): NEAR sin avisos de ningun tipo (ni PC ni celular). Todo sigue en el registro y la practica.
+    if ($Moneda -eq 'NEAR') { return }
     # SOLO LO PROBADO (3/12, pedido de Zalo: "mandame lo que realmente sirva"): PC y celular avisan solo si la regla de
     # este aviso esta PROBADA en esta moneda (100+ compras y gana con comision aun con el margen de la suerte; lo calcula
     # kalshi_practica.ps1 en practica_stats.csv). CASH OUT igual. Lo que no es una regla medida (AL CONTRARIO, BTC
@@ -210,7 +212,158 @@ function Anotar-Practica([string]$tk, [string]$regla, [string]$ladoP, [double]$p
         $fP = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_compras.csv"
         if (-not (Test-Path $fP)) { Add-Content $fP "hora,moneda,ticker,regla,lado,precio_c,min_rest" -Encoding UTF8 }
         Add-Content $fP ("{0},{1},{2},{3},{4},{5},{6}" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv), $Moneda, $tk, $regla, $ladoP, (F $precio '0.0'), (F $minRest '0.0')) -Encoding UTF8
+    } catch { return }
+    Realista-Comprar $tk $regla $ladoP $precio $minRest
+}
+
+# MODO REALISTA (6/12, OK de Zalo; plata de MENTIRA, NUNCA manda una orden ni toca una cuenta). Solo BTC, solo las reglas
+# PROBADAS (practica_stats.csv) + ADELANTO 0.08/0.12. Simula una orden real en una banca aparte de $40:
+#  1) ATRASO: la compra se hace con el libro de ordenes leido DESPUES de decidir (lectura del mercado + decision + envio).
+#     atraso = mitad del pedido del libro - mitad del pedido del mercado que dio la senal (medido en cada compra).
+#  2) PROFUNDIDAD: compra al ask solo lo que hay a ese precio; lo que falta va al nivel siguiente, hasta el TOPE
+#     (ask de la senal + 2c, como una orden limite). Pasado el tope no se llena.
+#  3) COMISION real de Kalshi por orden: 7% x C x P x (1-P), para arriba al centavo (con 1 contrato = Comision de practica).
+#  4) TAMANO: 1 contrato paga $1. Hasta $3 por compra (con comision) y nunca mas que la banca libre.
+#  Se aguanta al cierre (paga $1 por contrato si gana; al cierre no hay comision). Registro: practica_realista.csv.
+#  Resumen: tools\kalshi_realista.ps1.
+$script:realBancaIni = 40.0; $script:realTope = 3.0; $script:realTol = 2.0
+$script:realRes = @{}; $script:realResT = @{}; $script:tMercado = $null
+function Comision-Orden([double]$pc, [int]$cant) { if ($pc -le 0 -or $pc -ge 100 -or $cant -le 0) { return 0 }; $q = $pc / 100; [Math]::Ceiling(7 * $cant * $q * (1 - $q) - 1e-9) / 100 }
+function Resultado-Real([string]$tk) {
+    if ($script:realRes.ContainsKey($tk)) { return $script:realRes[$tk] }
+    $fR = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_resultados.csv"
+    if (Test-Path $fR) { foreach ($r in (Import-Csv $fR)) { if ($r.result -in 'yes', 'no') { $script:realRes[$r.ticker] = $r.result } } }
+    if ($script:realRes.ContainsKey($tk)) { return $script:realRes[$tk] }
+    if ($script:realResT.ContainsKey($tk) -and ((Get-Date) - $script:realResT[$tk]).TotalSeconds -lt 60) { return $null }
+    $script:realResT[$tk] = Get-Date
+    try { $mk = (Invoke-RestMethod "$kalshi/markets/$tk" -Headers $h -TimeoutSec 4).market; if ($mk.result -in 'yes', 'no') { $script:realRes[$tk] = $mk.result; return $mk.result } } catch { }
+    $null
+}
+function Banca-Realista {
+    # banca libre = $40 - lo pagado (compra + comision) + $1 por contrato de las que ya ganaron. Las abiertas quedan pagadas.
+    $b = $script:realBancaIni
+    $fRe = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_realista.csv"
+    if (Test-Path $fRe) {
+        foreach ($r in (Import-Csv $fRe)) {
+            $c = [int]$r.contratos; if ($c -le 0) { continue }
+            $b -= [double]::Parse($r.costo_usd, $inv) + [double]::Parse($r.comision_usd, $inv)
+            $rs = Resultado-Real $r.ticker
+            if ($rs -and (($rs -eq 'yes') -eq ($r.lado -eq 'Up'))) { $b += $c }
+        }
+    }
+    $b
+}
+# AVISOS DE ZETA REALISTA AL CELULAR (6/12, pedido explicito de Zalo; el bot se llama «Zeta»): NADA al comprar; solo al
+# cerrar la ventana: gano/perdio $ y la banca despues, 1 aviso por ventana con el total. Van aparte de «solo reglas PROBADAS» y de registros\.silencio.
+# Las «no llenadas» no avisan. Los cierres ya avisados quedan en practica_realista_cierres.csv (asi no se repiten entre corridas).
+function Celular-Realista([string]$texto) {
+    Write-Output "  [realista] celular: $texto"
+    try {
+        $tf = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\.ntfy_topic"
+        if (-not (Test-Path $tf)) { return }
+        $topic = (Get-Content $tf -Raw).Trim()
+        Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$topic" -Body ([System.Text.Encoding]::UTF8.GetBytes($texto)) -TimeoutSec 5 -Headers @{ "Title" = "Zeta REALISTA (BTC)"; "Priority" = "default"; "Tags" = "moneybag" } | Out-Null
     } catch { }
+}
+$script:realAbiertas = New-Object System.Collections.Generic.List[object]; $script:realRevT = [datetime]::MinValue
+function Cargar-Realista {
+    # al arrancar: compras realistas de las ultimas 48 h que todavia no avisaron su cierre
+    if ($Moneda -ne 'BTC') { return }
+    try {
+        $regD = Join-Path (Split-Path $PSScriptRoot -Parent) "registros"
+        $fRe = Join-Path $regD "practica_realista.csv"; $fCi = Join-Path $regD "practica_realista_cierres.csv"
+        if (-not (Test-Path $fRe)) { return }
+        $hechas = @{}; if (Test-Path $fCi) { foreach ($r in (Import-Csv $fCi)) { $hechas[$r.clave] = 1 } }
+        foreach ($r in (Import-Csv $fRe)) {
+            $c = [int]$r.contratos; $cl = "$($r.hora_senal)|$($r.ticker)|$($r.regla)|$($r.lado)"
+            if ($c -le 0 -or $hechas.ContainsKey($cl)) { continue }
+            if (((Get-Date) - [datetime]::ParseExact($r.hora_senal, 'yyyy-MM-dd HH:mm:ss', $inv)).TotalHours -gt 48) { continue }
+            $script:realAbiertas.Add([pscustomobject]@{ Clave = $cl; Ticker = $r.ticker; Regla = $r.regla; Lado = $r.lado; Cant = $c
+                Pagado = [double]::Parse($r.costo_usd, $inv) + [double]::Parse($r.comision_usd, $inv) })
+        }
+    } catch { }
+}
+function Revisar-Realista([string]$tkActual) {
+    # cada 30 s: si cerro la ventana de compras abiertas y ya hay resultado oficial, 1 aviso POR VENTANA (total y banca)
+    if ($script:realAbiertas.Count -eq 0 -or ((Get-Date) - $script:realRevT).TotalSeconds -lt 30) { return }
+    $script:realRevT = Get-Date
+    foreach ($g in @($script:realAbiertas | Where-Object { $_.Ticker -ne $tkActual } | Group-Object Ticker)) {
+        try {
+            $rs = Resultado-Real $g.Name
+            if (-not $rs) { continue }
+            # banca despues = $40 + lo ganado/perdido de todas las compras ya resueltas (las abiertas no cuentan todavia)
+            $bt = $script:realBancaIni
+            foreach ($r in (Import-Csv (Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_realista.csv"))) {
+                $c = [int]$r.contratos; if ($c -le 0) { continue }
+                $rr = Resultado-Real $r.ticker; if (-not $rr) { continue }
+                $bt += $(if (($rr -eq 'yes') -eq ($r.lado -eq 'Up')) { $c } else { 0 }) - [double]::Parse($r.costo_usd, $inv) - [double]::Parse($r.comision_usd, $inv)
+            }
+            $fCi = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_realista_cierres.csv"
+            if (-not (Test-Path $fCi)) { Add-Content $fCi "clave,resultado,neto_usd,banca_usd" -Encoding UTF8 }
+            $tot = 0.0; $partes = @()
+            foreach ($a in $g.Group) {
+                $neto = $(if (($rs -eq 'yes') -eq ($a.Lado -eq 'Up')) { $a.Cant } else { 0 }) - $a.Pagado
+                $tot += $neto; $partes += "$($a.Regla) $($a.Lado.ToUpper())"
+                Add-Content $fCi ("{0},{1},{2},{3}" -f $a.Clave, $rs, (F $neto '0.00'), (F $bt '0.00')) -Encoding UTF8
+                $script:realAbiertas.Remove($a) | Out-Null
+            }
+            $pt = " $([char]0x00B7) "
+            $ic = if ($tot -ge 0) { [char]::ConvertFromUtf32(0x2705) } else { [char]::ConvertFromUtf32(0x274C) }
+            $que = if ($g.Count -eq 1) { $partes[0] -replace ' (UP|DOWN)$', "$pt`$1" } else { "$($g.Count) compras ($($partes -join ', '))" }
+            Celular-Realista ("{0} Zeta{1}{2}{1}{3}{4}{1}banca `${5}" -f $ic, $pt, $que, $(if ($tot -ge 0) { '+$' } else { '-$' }), (F ([Math]::Abs($tot)) '0.00'), (F $bt '0.00'))
+        } catch { }
+    }
+}
+function Realista-Comprar([string]$tk, [string]$regla, [string]$lado, [double]$askSenal, [double]$minRest) {
+    if ($Moneda -ne 'BTC') { return }
+    $e = $script:stats["BTC|$regla"]
+    if (-not (($e -and $e.estado -eq 'PROBADA') -or $regla -in 'ADELANTO 0.08', 'ADELANTO 0.12')) { return }
+    try {
+        $tDec = Get-Date
+        $tSen = if ($script:tMercado) { $script:tMercado } else { $tDec }
+        $t0 = Get-Date
+        $ob = (Invoke-RestMethod "$kalshi/markets/$tk/orderbook?depth=10" -Headers $h -TimeoutSec 4).orderbook_fp
+        $rtt = ((Get-Date) - $t0).TotalSeconds
+        $tLib = $t0.AddSeconds($rtt / 2)
+        # Comprar Up = tomar a los que compran Down (precio Up = 100 - bid del Down); comprar Down, al reves
+        $contra = if ($lado -eq 'Up') { $ob.no_dollars } else { $ob.yes_dollars }
+        $niv = @(@($contra) | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ P = [Math]::Round(100 - [double]::Parse($_[0], $inv) * 100, 1); Q = [Math]::Floor([double]::Parse($_[1], $inv)) } } | Where-Object { $_.Q -ge 1 } | Sort-Object P)
+        $tope = [Math]::Min(98, $askSenal + $script:realTol)
+        $askD = if ($niv.Count) { $niv[0].P } else { -1 }
+        $banca = Banca-Realista
+        $presup = [Math]::Min($script:realTope, $banca)
+        $cant = 0; $costo = 0.0; $com = 0.0
+        foreach ($nv in $niv) {
+            if ($nv.P -gt $tope) { break }
+            $k = 0
+            while ($k -lt $nv.Q) {
+                $k1 = $k + 1
+                if ($costo + $com + $k1 * $nv.P / 100 + (Comision-Orden $nv.P $k1) -gt $presup + 1e-9) { break }
+                $k = $k1
+            }
+            if ($k -gt 0) { $cant += $k; $costo += $k * $nv.P / 100; $com += Comision-Orden $nv.P $k }
+            if ($k -lt $nv.Q) { break }   # se acabo la plata de esta compra
+        }
+        # cuantos habria comprado si el libro tuviera todo al mejor ask (para saber si fue parcial por profundidad)
+        $quiere = 0
+        if ($askD -gt 0 -and $askD -le $tope) { while ((($quiere + 1) * $askD / 100 + (Comision-Orden $askD ($quiere + 1))) -le $presup + 1e-9) { $quiere++ } }
+        $estado = 'llenada'; $motivo = ''
+        if ($cant -eq 0) {
+            $estado = 'no llenada'
+            $motivo = if ($askD -lt 0) { 'libro vacio de ese lado' }
+                elseif ($askD -gt $tope) { "en el atraso el precio paso el tope: ask $(F $askD '0')c > tope $(F $tope '0')c" }
+                else { "banca sin plata: `$$(F $banca '0.00')" }
+        } elseif ($cant -lt $quiere) { $estado = 'parcial'; $motivo = "solo habia $cant contratos hasta el tope ($(F $tope '0')c)" }
+        $fRe = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_realista.csv"
+        if (-not (Test-Path $fRe)) { Add-Content $fRe "hora_senal,hora_orden,ticker,regla,lado,ask_senal_c,ask_despues_c,tope_c,contratos,precio_prom_c,costo_usd,comision_usd,atraso_s,lectura_s,envio_s,banca_antes,estado,motivo,min_rest" -Encoding UTF8 }
+        $pp = if ($cant) { $costo * 100 / $cant } else { 0 }
+        Add-Content $fRe ((@($tSen.ToString('yyyy-MM-dd HH:mm:ss', $inv), $tLib.ToString('yyyy-MM-dd HH:mm:ss', $inv), $tk, $regla, $lado, (F $askSenal '0.0'), (F $askD '0.0'), (F $tope '0.0'), $cant, (F $pp '0.00'),
+                (F $costo '0.00'), (F $com '0.00'), (F ($tLib - $tSen).TotalSeconds '0.00'), (F ($tDec - $tSen).TotalSeconds '0.00'), (F ($rtt / 2) '0.00'), (F $banca '0.00'), $estado, "`"$motivo`"", (F $minRest '0.0'))) -join ',') -Encoding UTF8
+        Write-Output "  [realista] $regla $lado`: senal $(F $askSenal '0')c -> $estado $cant x $(F $pp '0.0')c (atraso $(F ($tLib - $tSen).TotalSeconds '0.0') s, banca `$$(F $banca '0.00'))$(if ($motivo) { " - $motivo" })"
+        if ($cant -gt 0) {
+            $script:realAbiertas.Add([pscustomobject]@{ Clave = "$($tSen.ToString('yyyy-MM-dd HH:mm:ss', $inv))|$tk|$regla|$lado"; Ticker = $tk; Regla = $regla; Lado = $lado; Cant = $cant; Pagado = $costo + $com })
+        }
+    } catch { Write-Output "  [realista] error: $($_.Exception.Message)" }
 }
 
 # % MEDIDO EN CADA AVISO (2/12, pedido de Zalo): tools\kalshi_practica.ps1 guarda registros\practica_stats.csv
@@ -388,6 +541,7 @@ function Fin([string]$motivo, $m, [double]$pK, [double]$obj, [double]$colchon, [
 }
 
 $m = Get-Mercado
+Cargar-Realista   # REALISTA: compras abiertas de corridas anteriores (para avisar su cierre)
 # DESFASE CORREGIDO (pedido de Zalo, 29/11): el objetivo de Kalshi es el promedio del indice CF en el minuto antes
 # de abrir; el precio del vigia (mediana de exchanges) no es exactamente ese indice. En cada ventana nueva se mide:
 # desfase = (promedio de NUESTRO precio en ese mismo minuto - objetivo) / objetivo. Se suaviza entre ventanas (50/50).
@@ -418,7 +572,7 @@ Write-Output "Vigilando $ticker desde $(Hora). Objetivo $(F $obj '0.0000'), desf
 while ((Get-Date) -lt $limite) {
     try {
         Revisar-Stats
-        $m = Get-Mercado
+        $tM0 = Get-Date; $m = Get-Mercado; $script:tMercado = $tM0.AddSeconds(((Get-Date) - $tM0).TotalSeconds / 2)   # REALISTA: cuando se leyo el mercado
         if ($m.ticker -ne $ticker) {
             Write-Output "La ventana cerro y abrio otra ($($m.ticker)) a las $(Hora)."
             if (-not $Continuo) { exit 0 }
@@ -448,6 +602,7 @@ while ((Get-Date) -lt $limite) {
             Show-Aviso $txt; Write-Output "ALERTA $(Hora): $txt"
         }
         Revisar-Scalp $m
+        if ($Moneda -eq 'BTC') { Revisar-Realista $m.ticker }
         # PRACTICA "LADO BARATO" (el "flip" del bot del chat): la primera vez en la ventana que un lado cuesta 20c o menos
         try {
             $upB = [double]::Parse($m.yes_ask_dollars, $inv) * 100; $dnB = [double]::Parse($m.no_ask_dollars, $inv) * 100
