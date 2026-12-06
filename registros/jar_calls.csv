@@ -1,0 +1,5 @@
+﻿hora,moneda,ticker,lado,precio_c,cashout_c,confianza,nota
+2026-12-05 17:32:00,BTC,KXBTC15M-26DEC052045-45,Up,46,80,normal,condicional (Up <=62c): 17:36 Up 51-58c con el spot sobre la linea (+0.008%); 17:37 Up 74c; Zalo vendio +2 USD; resultado oficial Up
+2026-12-05 17:41:00,BTC,KXBTC15M-26DEC052045-45,Up,40,75,normal,17:41 Up 37-46c con el spot 0.05% debajo de la linea; 17:42 Up 83c; resultado oficial Up
+2026-12-05 17:47:00,BTC,KXBTC15M-26DEC052100-00,Up,44,,normal,dijo Down y en segundos cambio a Up; a las 17:48 el Up bajo a 26-29c
+2026-12-05 17:48:00,BTC,KXBTC15M-26DEC052100-00,Up,29,70,light,por voz: go light in up ($5) y cash 65-70; hasta 17:52 el Up nunca paso de 43c (cash out NO alcanzado)
