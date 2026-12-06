@@ -250,7 +250,7 @@ function Texto-Stats([string]$regla) {
 # 1/12 (2da version): una vuelta abierta POR ESTRATEGIA a la vez, asi cada una se mide sola sin taparse con las otras.
 $script:scalps = @{}
 $script:scalpHecho = @{}
-$reglasScalp = 'TREN', 'TREN FUERTE', 'REACCIONO A BTC', 'BUENA OPORTUNIDAD', 'CAMBIO DE LADO', 'NEAR ATRASADO', 'SOBRERREACCION', 'LIBRO'
+$reglasScalp = 'TREN', 'TREN FUERTE', 'REACCIONO A BTC', 'BUENA OPORTUNIDAD', 'CAMBIO DE LADO', 'NEAR ATRASADO', 'SOBRERREACCION', 'LIBRO', 'ADELANTO 0.08', 'ADELANTO 0.12'
 # 3/12 VERSIONES A/B DE SALIDA (pedido de Zalo): la misma senal abre 3 vueltas en paralelo, cada una con su salida:
 #   base  = +5c / -5c / 3 min (la de siempre, anotada con el nombre de la regla)
 #   +10c  = vende a +10c o -10c, sin limite de minutos (hasta 30 s del cierre) -> "<regla> +10c"
@@ -261,7 +261,9 @@ function Abrir-Scalp([string]$tk, [string]$regla, [string]$ladoS, [double]$preci
         if ($regla -notin $reglasScalp) { return }
         if ($minRest -lt 2 -or $precio -lt 10 -or $precio -gt 90) { return }
         $abiertas = 0
-        foreach ($vs in $script:versScalp) {
+        # ADELANTO (5/12): una sola version, vende a los 60 s (asi salio en el estudio de BTC)
+        $versiones = if ($regla -like 'ADELANTO*') { @(@{ Suf = ' 60s'; Gana = 1000; Corta = 1000; MaxSeg = 60 }) } else { $script:versScalp }
+        foreach ($vs in $versiones) {
             $nom = "$regla$($vs.Suf)"
             if ($script:scalps.ContainsKey($nom) -or $script:scalpHecho.ContainsKey("$tk|$nom")) { continue }
             $abiertas++
@@ -269,7 +271,7 @@ function Abrir-Scalp([string]$tk, [string]$regla, [string]$ladoS, [double]$preci
             $script:scalps[$nom] = [pscustomobject]@{ T = Get-Date; Ticker = $tk; Regla = $nom; Lado = $ladoS; Entrada = [Math]::Round($precio, 1)
                 Gana = $vs.Gana; Corta = $vs.Corta; MaxSeg = $vs.MaxSeg }
         }
-        if ($abiertas) { Write-Output "  [practica] SCALP abierto: $regla -> $ladoS a $(F $precio '0')c ($abiertas versiones: base, +10c, +15c)" }
+        if ($abiertas) { Write-Output "  [practica] SCALP abierto: $regla -> $ladoS a $(F $precio '0')c ($abiertas versiones)" }
     } catch { }
 }
 function Cerrar-Scalp([string]$regla, [string]$salida, [string]$motivoS) {
@@ -292,7 +294,7 @@ function Revisar-Scalp($m) {
             $seg = ((Get-Date) - $s.T).TotalSeconds
             if ($bid -ge $s.Entrada + $s.Gana) { Cerrar-Scalp $rg (F $bid '0.0') "+$($s.Gana)c" }
             elseif ($bid -le $s.Entrada - $s.Corta) { Cerrar-Scalp $rg (F $bid '0.0') "-$($s.Corta)c (corta)" }
-            elseif ($seg -ge $s.MaxSeg) { Cerrar-Scalp $rg (F $bid '0.0') "3 min" }
+            elseif ($seg -ge $s.MaxSeg) { Cerrar-Scalp $rg (F $bid '0.0') $(if ($s.MaxSeg -eq 180) { "3 min" } else { "$($s.MaxSeg) s" }) }
             elseif ($segR -le 30) { Cerrar-Scalp $rg (F $bid '0.0') "30 s al cierre" }
         } catch { }
     }
@@ -515,6 +517,27 @@ while ((Get-Date) -lt $limite) {
                 if (($qU + $qD) -ge 300) {
                     $pctU = 100 * $qU / ($qU + $qD)
                     if ($pctU -ge 75) { Abrir-Scalp $m.ticker 'LIBRO' 'Up' $upE $minRE } elseif ($pctU -le 25) { Abrir-Scalp $m.ticker 'LIBRO' 'Down' $dnE $minRE }
+                }
+            }
+            # 8) ADELANTO (5/12, OK de Zalo; solo BTC, plata de mentira): el spot de BTC se movio X% en ~10 s y el Up de
+            #    Kalshi todavia no se movio 2c: comprar ese lado (2+ min, 10-90c). Kalshi tarda 10-60 s en mostrarlo.
+            #    A/B: X = 0.08% y X = 0.12%. Cada una se anota 2 veces: aguantar al cierre ("ADELANTO 0.08") y scalp que
+            #    vende a los 60 s ("ADELANTO 0.08 60s" en practica_scalp.csv).
+            if ($Moneda -eq 'BTC' -and $segRE -ge 120) {
+                $refA = $btcHist | Where-Object { ($ahora - $_.T).TotalSeconds -ge 10 } | Select-Object -Last 1
+                $refU = $script:upHist | Where-Object { ($ahora - $_.T).TotalSeconds -ge 10 } | Select-Object -Last 1
+                if ($refA -and $refU -and ($ahora - $refA.T).TotalSeconds -le 20) {
+                    $mvA = ($btc - $refA.P) / $refA.P * 100; $sgA = [Math]::Sign($mvA)
+                    if ($sgA -ne 0 -and $sgA * ($upE - $refU.Up) -lt 2) {
+                        $ladoA = if ($sgA -gt 0) { 'Up' } else { 'Down' }; $askA = if ($sgA -gt 0) { $upE } else { $dnE }
+                        foreach ($xA in 0.08, 0.12) {
+                            if ([Math]::Abs($mvA) -ge $xA -and $askA -ge 10 -and $askA -le 90) {
+                                $rA = 'ADELANTO ' + $xA.ToString('0.00', $inv)
+                                Anotar-Practica $m.ticker $rA $ladoA $askA $minRE
+                                Abrir-Scalp $m.ticker $rA $ladoA $askA $minRE
+                            }
+                        }
+                    }
                 }
             }
             # 5) VALOR JUSTO: chance del lado con la velocidad actual = Phi(distancia / (sigma * raiz(seg))).
