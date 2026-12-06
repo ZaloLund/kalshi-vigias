@@ -22,3 +22,11 @@
 2026-12-06 02:31:02,2026-12-06 02:31:03,KXBTC15M-26DEC060545-45,ADELANTO 0.08,Down,53.0,60.0,55.0,0,0.00,0.00,0.00,0.68,0.65,0.03,37.72,no llenada,"en el atraso el precio paso el tope: ask 60c > tope 55c",13.9
 2026-12-06 02:32:58,2026-12-06 02:32:59,KXBTC15M-26DEC060545-45,ADELANTO 0.12,Down,50.0,64.0,52.0,0,0.00,0.00,0.00,0.46,0.44,0.03,37.72,no llenada,"en el atraso el precio paso el tope: ask 64c > tope 52c",12.0
 2026-12-06 02:33:03,2026-12-06 02:33:04,KXBTC15M-26DEC060545-45,POLY DIFERENTE,Down,50.0,60.0,52.0,0,0.00,0.00,0.00,0.82,0.79,0.03,37.72,no llenada,"en el atraso el precio paso el tope: ask 60c > tope 52c",11.9
+2026-12-06 02:35:28,2026-12-06 02:35:28,KXBTC15M-26DEC060545-45,TREN FUERTE,Up,65.0,67.0,67.0,4,67.00,2.68,0.07,0.56,0.53,0.03,37.72,llenada,"",9.5
+2026-12-06 02:37:05,2026-12-06 02:37:06,KXBTC15M-26DEC060545-45,TREN FUERTE,Down,63.0,69.0,65.0,0,0.00,0.00,0.00,0.74,0.71,0.03,34.97,no llenada,"en el atraso el precio paso el tope: ask 69c > tope 65c",7.9
+2026-12-06 02:41:31,2026-12-06 02:41:32,KXBTC15M-26DEC060545-45,ALTA PROBABILIDAD,Down,79.0,77.0,81.0,3,77.00,2.31,0.04,0.92,0.89,0.03,34.97,llenada,"",3.5
+2026-12-06 02:48:09,2026-12-06 02:48:09,KXBTC15M-26DEC060600-00,ADELANTO 0.08,Up,55.0,67.0,57.0,0,0.00,0.00,0.00,0.55,0.52,0.03,35.62,no llenada,"en el atraso el precio paso el tope: ask 67c > tope 57c",11.8
+2026-12-06 02:48:17,2026-12-06 02:48:17,KXBTC15M-26DEC060600-00,TREN FUERTE,Up,55.0,70.0,57.0,0,0.00,0.00,0.00,0.47,0.44,0.03,35.62,no llenada,"en el atraso el precio paso el tope: ask 70c > tope 57c",11.7
+2026-12-06 02:48:19,2026-12-06 02:48:20,KXBTC15M-26DEC060600-00,POLY DIFERENTE,Up,55.0,74.0,57.0,0,0.00,0.00,0.00,0.79,0.76,0.03,35.62,no llenada,"en el atraso el precio paso el tope: ask 74c > tope 57c",11.7
+2026-12-06 02:48:25,2026-12-06 02:48:26,KXBTC15M-26DEC060600-00,ADELANTO 0.12,Up,55.0,74.0,57.0,0,0.00,0.00,0.00,0.77,0.74,0.03,35.62,no llenada,"en el atraso el precio paso el tope: ask 74c > tope 57c",11.6
+2026-12-06 02:49:07,2026-12-06 02:49:08,KXBTC15M-26DEC060600-00,ADELANTO 0.08,Down,27.0,31.0,29.0,0,0.00,0.00,0.00,0.71,0.68,0.03,35.62,no llenada,"en el atraso el precio paso el tope: ask 31c > tope 29c",10.9
