@@ -79,7 +79,30 @@ $cxS = if ($cmpS.Count) { ($cmpS | Measure-Object NetoSim -Sum).Sum / $cmpS.Coun
 
 $linea = "Zeta REALISTA (banca aparte de `$40): banca `${0} ({1}; libre `${10} con {11} abiertas), {2} compras ({3} parciales), {4} no llenadas (el ask se habia ido {12}), precio de entrada vs senal: {5} por atraso y {6} por libro (+ = pago mas) (atraso promedio {7} s) | ganancia por contrato: realista {8} vs simulacion actual {9}" -f `
     $banca.ToString('0.00', $inv), (& $plata ($banca - $BancaIni)), $llen.Count, $parc.Count, $noL.Count, (& $cent $cAtraso), (& $cent $cLibro), $sAtraso.ToString('0.0', $inv), (& $cent $cxR), (& $cent $cxS), $libre.ToString('0.00', $inv), $nAb, (& $cent $cNoL)
-if ($Resumen) { $linea; return }
+# SOMBRA LIBRO (6/12): las mismas senales decididas con el libro fresco (registros\sombra_libro.csv). c/contrato = 1 contrato
+# comprado al ask REAL del libro y aguantado al cierre, con comision, solo si la regla seguiria disparando con ese precio.
+# «vs /markets» = las mismas senales al precio viejo de la senal (lo que cuenta la practica). Veredicto con 100+ senales.
+$lineaSombra = $null; $tablaSombra = @()
+$fSo = Join-Path $reg "sombra_libro.csv"
+if (Test-Path $fSo) {
+    $so = @(Import-Csv $fSo | Where-Object { [datetime]::ParseExact($_.hora, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $r = Get-Resultado $_.ticker; if (-not $r) { return }
+        $g = ($r -eq 'yes') -eq ($_.lado -eq 'Up'); $pl = & $D $_.ask_libro_c; $ps = & $D $_.ask_senal_c
+        [pscustomobject]@{ Regla = "$($_.moneda) $($_.regla)"; Sigue = ($_.sigue -eq 'si'); NL = $(if ($pl -gt 0) { $(if ($g) { (100 - $pl) / 100 } else { -$pl / 100 }) - (Comision $pl) } else { $null })
+            NS = $(if ($g) { (100 - $ps) / 100 } else { -$ps / 100 }) - (Comision $ps); Dif = $pl - $ps }
+    })
+    $partes = @()
+    foreach ($g in ($so | Group-Object Regla | Sort-Object Name)) {
+        $x = @($g.Group); $si = @($x | Where-Object { $_.Sigue -and $null -ne $_.NL })
+        $v = [double[]]@($si | ForEach-Object { $_.NL }); $m = if ($v.Count) { ($v | Measure-Object -Average).Average } else { 0 }
+        $err = if ($v.Count -gt 1) { 2 * [Math]::Sqrt((($v | ForEach-Object { ($_ - $m) * ($_ - $m) }) | Measure-Object -Sum).Sum / ($v.Count - 1)) / [Math]::Sqrt($v.Count) } else { 0 }
+        $ver = if ($v.Count -lt 100) { "faltan $(100 - $v.Count) para veredicto" } elseif ($m - $err -gt 0) { 'PROBADA con libro' } elseif ($m + $err -lt 0) { 'QUITAR (pierde con libro)' } else { 'NO SE SABE (puede ser 0)' }
+        $tablaSombra += "{0,-24} {1,4} senales, {2,4} seguirian ({3,3}%) | libro {4} vs /markets {5} por contrato | libro {6} mas caro en prom. | {7}" -f $g.Name, $x.Count, $si.Count, [Math]::Round($si.Count / [Math]::Max(1, $x.Count) * 100), (& $cent ($m * 100)), (& $cent ((@($x | ForEach-Object { $_.NS }) | Measure-Object -Average).Average * 100)), (& $cent ((@($x | Where-Object { $_.Dif -gt -99 } | ForEach-Object { $_.Dif }) | Measure-Object -Average).Average)), $ver
+        $partes += "{0} {1} ({2})" -f $g.Name, (& $cent ($m * 100)), $si.Count
+    }
+    if ($partes.Count) { $lineaSombra = "SOMBRA LIBRO (decidir con el libro fresco, c/contrato): " + ($partes -join ' | ') }
+}
+if ($Resumen) { $linea; if ($lineaSombra) { $lineaSombra }; return }
 
 $periodo = if ($Dias -gt 0) { "ultimos $Dias dia(s)" } else { "desde el inicio" }
 "=== Zeta REALISTA - BTC (plata de MENTIRA, nunca se manda una orden) - $periodo ==="
@@ -115,3 +138,4 @@ if ($noL.Count) {
 "Atraso = segundos entre que se leyo el mercado que dio la senal y que la orden habria llegado (lectura + decision + envio)."
 "'por atraso' = cuanto subio el ask en ese tiempo; 'por libro' = cuanto de mas por comprar en niveles siguientes. Tope = ask de la senal + 2c."
 "Ojo (6/12): el ask de /markets (el que usa la simulacion actual) puede estar viejo varios segundos; el libro (/orderbook) es el precio real. Por eso Zeta REALISTA compra con el libro."
+if ($tablaSombra.Count) { ""; "=== SOMBRA LIBRO: las mismas senales decididas con el libro fresco (/orderbook), 1 contrato, aguantar ==="; $tablaSombra }

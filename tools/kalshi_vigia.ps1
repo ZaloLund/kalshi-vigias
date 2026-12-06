@@ -197,6 +197,7 @@ function Get-Precio([string]$sym) {
 # BOT DE PRACTICA (1/12): anota 1 contrato de mentira por ventana, regla y lado, al precio de compra real.
 $script:practicaHecha = @{}
 function Anotar-Practica([string]$tk, [string]$regla, [string]$ladoP, [double]$precio, [double]$minRest) {
+    $sMn = $script:sombraMin; $sMx = $script:sombraMax; $script:sombraMin = $null; $script:sombraMax = $null   # SOMBRA LIBRO: limites de esta regla
     try {
         $clave = "$tk|$regla|$ladoP"
         # Solo precios que se pueden comprar de verdad (1c a 99c); 0c / 100c = lado ya muerto, no es una apuesta
@@ -214,6 +215,38 @@ function Anotar-Practica([string]$tk, [string]$regla, [string]$ladoP, [double]$p
         Add-Content $fP ("{0},{1},{2},{3},{4},{5},{6}" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv), $Moneda, $tk, $regla, $ladoP, (F $precio '0.0'), (F $minRest '0.0')) -Encoding UTF8
     } catch { return }
     Realista-Comprar $tk $regla $ladoP $precio $minRest
+    Sombra-Libro $tk $regla $ladoP $precio $sMn $sMx
+}
+
+# SOMBRA LIBRO (6/12, OK de Zalo: «Yes, test it»; plata de mentira). El ask de /markets llega viejo; aca se mide que
+# pasaria decidiendo con el libro FRESCO (/orderbook), SIN cambiar compras, banca, avisos ni la decision en vivo.
+# Para cada senal de BTC (PROBADA + ADELANTO 0.08/0.12, las mismas de Zeta REALISTA) y de ADELANTO NEAR 0.05 anota el
+# precio real del libro, si la regla seguiria disparando con ese precio (rango de precio de la regla y su ventaja:
+# $script:sombraMin/Max los deja cada regla antes de anotar) y, al cierre, el resultado (lo calcula kalshi_realista.ps1).
+# Solo pide el libro cuando hay senal; en BTC reusa el que acaba de leer Zeta REALISTA (no cambia su atraso).
+$script:sombraMin = $null; $script:sombraMax = $null; $script:ultLibro = $null
+function Sombra-Libro([string]$tk, [string]$regla, [string]$lado, [double]$askSenal, $mn, $mx) {
+    if ($Moneda -eq 'BTC') {
+        $e = $script:stats["BTC|$regla"]
+        if (-not (($e -and $e.estado -eq 'PROBADA') -or $regla -in 'ADELANTO 0.08', 'ADELANTO 0.12')) { return }
+    } elseif ($regla -ne 'ADELANTO NEAR 0.05') { return }
+    try {
+        $tS = if ($script:tMercado) { $script:tMercado } else { Get-Date }
+        $u = $script:ultLibro
+        if ($u -and $u.Tk -eq $tk -and ((Get-Date) - $u.T).TotalSeconds -le 2) { $ob = $u.Ob; $tL = $u.T }
+        else { $t0 = Get-Date; $ob = (Invoke-RestMethod "$kalshi/markets/$tk/orderbook?depth=10" -Headers $h -TimeoutSec 4).orderbook_fp; $tL = $t0.AddSeconds(((Get-Date) - $t0).TotalSeconds / 2) }
+        $mejor = { param($l) $v = @(@($l) | Where-Object { $_ } | ForEach-Object { [double]::Parse($_[0], $inv) * 100 }); if ($v.Count) { ($v | Measure-Object -Maximum).Maximum } else { -1 } }
+        $bidY = & $mejor $ob.yes_dollars; $bidN = & $mejor $ob.no_dollars
+        # ask de un lado = 100 - mejor bid del otro lado; bid de un lado = su mejor bid
+        $askL = if ($lado -eq 'Up') { if ($bidN -ge 0) { 100 - $bidN } else { -1 } } else { if ($bidY -ge 0) { 100 - $bidY } else { -1 } }
+        $bidL = if ($lado -eq 'Up') { $bidY } else { $bidN }
+        if ($null -eq $mn) { $mn = 1 }; if ($null -eq $mx) { $mx = 99 }
+        $sigue = if ($askL -ge $mn -and $askL -le $mx -and $askL -gt 0) { 'si' } else { 'no' }
+        $fSo = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\sombra_libro.csv"
+        if (-not (Test-Path $fSo)) { Add-Content $fSo "hora,moneda,ticker,regla,lado,ask_senal_c,ask_libro_c,bid_libro_c,min_c,max_c,sigue,seg_libro" -Encoding UTF8 }
+        Add-Content $fSo ((@($tS.ToString('yyyy-MM-dd HH:mm:ss', $inv), $Moneda, $tk, $regla, $lado, (F $askSenal '0.0'), (F $askL '0.0'), (F $bidL '0.0'), (F $mn '0.0'), (F $mx '0.0'), $sigue, (F ($tL - $tS).TotalSeconds '0.00'))) -join ',') -Encoding UTF8
+        Write-Output "  [sombra] $regla $lado`: senal $(F $askSenal '0')c, libro $(F $askL '0')c -> $(if ($sigue -eq 'si') { 'seguiria' } else { 'NO seguiria' }) (limite $(F $mn '0')-$(F $mx '0')c)"
+    } catch { Write-Output "  [sombra] error: $($_.Exception.Message)" }
 }
 
 # MODO REALISTA (6/12, OK de Zalo; plata de MENTIRA, NUNCA manda una orden ni toca una cuenta). Solo BTC, solo las reglas
@@ -325,6 +358,7 @@ function Realista-Comprar([string]$tk, [string]$regla, [string]$lado, [double]$a
         $ob = (Invoke-RestMethod "$kalshi/markets/$tk/orderbook?depth=10" -Headers $h -TimeoutSec 4).orderbook_fp
         $rtt = ((Get-Date) - $t0).TotalSeconds
         $tLib = $t0.AddSeconds($rtt / 2)
+        $script:ultLibro = [pscustomobject]@{ Tk = $tk; T = $tLib; Ob = $ob }   # SOMBRA LIBRO lo reusa
         # Comprar Up = tomar a los que compran Down (precio Up = 100 - bid del Down); comprar Down, al reves
         $contra = if ($lado -eq 'Up') { $ob.no_dollars } else { $ob.yes_dollars }
         $niv = @(@($contra) | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ P = [Math]::Round(100 - [double]::Parse($_[0], $inv) * 100, 1); Q = [Math]::Floor([double]::Parse($_[1], $inv)) } } | Where-Object { $_.Q -ge 1 } | Sort-Object P)
@@ -697,6 +731,7 @@ while ((Get-Date) -lt $limite) {
                         foreach ($xA in 0.08, 0.12) {
                             if ([Math]::Abs($mvA) -ge $xA -and $askA -ge 10 -and $askA -le 90) {
                                 $rA = 'ADELANTO ' + $xA.ToString('0.00', $inv)
+                                $script:sombraMin = 10; $script:sombraMax = [Math]::Min(90, $askA + 2 - $sgA * ($upE - $refU.Up) - 0.01)   # SOMBRA: sin moverse 2c
                                 Anotar-Practica $m.ticker $rA $ladoA $askA $minRE
                                 Abrir-Scalp $m.ticker $rA $ladoA $askA $minRE
                             }
@@ -720,6 +755,7 @@ while ((Get-Date) -lt $limite) {
                         if ([Math]::Abs($mvN) -ge 0.05 -and $sgN * ($upE - $refUN.Up) -lt 2) {
                             $ladoN = if ($sgN -gt 0) { 'Up' } else { 'Down' }; $askN = if ($sgN -gt 0) { $upE } else { $dnE }
                             if ($askN -ge 10 -and $askN -le 90) {
+                                $script:sombraMin = 10; $script:sombraMax = [Math]::Min(90, $askN + 2 - $sgN * ($upE - $refUN.Up) - 0.01)   # SOMBRA
                                 Anotar-Practica $m.ticker 'ADELANTO NEAR 0.05' $ladoN $askN $minRE
                                 Abrir-Scalp $m.ticker 'ADELANTO NEAR 0.05' $ladoN $askN $minRE
                             }
@@ -731,8 +767,8 @@ while ((Get-Date) -lt $limite) {
             #    Si Kalshi lo vende 10c+ mas barato que eso (2+ min, 5-95c): compra y aguanta al cierre
             if ($script:sigmaS -gt 0 -and $segRE -ge 120 -and $obj -gt 0) {
                 $justoUp = 100 * (Phi ((($pK - $obj) / $obj * 100) / ($script:sigmaS * [Math]::Sqrt($segRE))))
-                if ($upE -ge 5 -and $upE -le 95 -and ($justoUp - $upE) -ge 10) { Anotar-Practica $m.ticker 'VALOR JUSTO' 'Up' $upE $minRE }
-                elseif ($dnE -ge 5 -and $dnE -le 95 -and ((100 - $justoUp) - $dnE) -ge 10) { Anotar-Practica $m.ticker 'VALOR JUSTO' 'Down' $dnE $minRE }
+                if ($upE -ge 5 -and $upE -le 95 -and ($justoUp - $upE) -ge 10) { $script:sombraMin = 5; $script:sombraMax = [Math]::Min(95, $justoUp - 10); Anotar-Practica $m.ticker 'VALOR JUSTO' 'Up' $upE $minRE }
+                elseif ($dnE -ge 5 -and $dnE -le 95 -and ((100 - $justoUp) - $dnE) -ge 10) { $script:sombraMin = 5; $script:sombraMax = [Math]::Min(95, 90 - $justoUp); Anotar-Practica $m.ticker 'VALOR JUSTO' 'Down' $dnE $minRE }
             }
         } catch { }
         # 7) POLY DIFERENTE (3/12, idea de Zalo al ver RamStocked; solo BTC, plata de mentira): Polymarket tiene el mismo
@@ -757,8 +793,8 @@ while ((Get-Date) -lt $limite) {
                         if (-not (Test-Path $fPo)) { Add-Content $fPo "hora,ticker,kalshi_up_ask,kalshi_down_ask,poly_up_mid,min_rest" -Encoding UTF8 }
                         Add-Content $fPo ("{0},{1},{2},{3},{4},{5}" -f $ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv), $m.ticker, (F $upP '0.0'), (F $dnP '0.0'), (F $polyUp '0.0'), (F $minP '0.0')) -Encoding UTF8
                         if ($minP -ge 2 -and $polyUp -gt 0 -and $polyUp -lt 100) {
-                            if ($upP -ge 10 -and $upP -le 90 -and ($polyUp - $upP) -ge 10) { Anotar-Practica $m.ticker 'POLY DIFERENTE' 'Up' $upP $minP }
-                            elseif ($dnP -ge 10 -and $dnP -le 90 -and ((100 - $polyUp) - $dnP) -ge 10) { Anotar-Practica $m.ticker 'POLY DIFERENTE' 'Down' $dnP $minP }
+                            if ($upP -ge 10 -and $upP -le 90 -and ($polyUp - $upP) -ge 10) { $script:sombraMin = 10; $script:sombraMax = [Math]::Min(90, $polyUp - 10); Anotar-Practica $m.ticker 'POLY DIFERENTE' 'Up' $upP $minP }
+                            elseif ($dnP -ge 10 -and $dnP -le 90 -and ((100 - $polyUp) - $dnP) -ge 10) { $script:sombraMin = 10; $script:sombraMax = [Math]::Min(90, 90 - $polyUp); Anotar-Practica $m.ticker 'POLY DIFERENTE' 'Down' $dnP $minP }
                         }
                     }
                 }
@@ -922,6 +958,7 @@ while ((Get-Date) -lt $limite) {
             $claveP = "$ticker-$ladoP"
             if ($pLado -ge 80 -and $precioLado -le $pLado - 5 -and $precioLado -gt 0 -and $script:probAvisada -ne $claveP) {
                 $script:probAvisada = $claveP
+                $script:sombraMin = 1; $script:sombraMax = $pLado - 5   # SOMBRA: Kalshi 5c+ mas barato que la chance
                 Fin "!!! $([char]::ConvertFromUtf32(0x1F3AF)) ALTA PROBABILIDAD: $ladoP $(F $pLado '0')% (medido en $probN casos parecidos) y Kalshi lo vende a $(F $precioLado '0')c = $(F ($pLado - $precioLado) '0')c mas barato | $Moneda $(Pct $distPct) vs objetivo | quedan $(F $minRest '0.0') min" $m $pK $obj $colchon $btcMin
             }
         }
@@ -1021,6 +1058,7 @@ while ((Get-Date) -lt $limite) {
             $ladoTren = if ($dirB -gt 0) { "Up" } else { "Down" }
             $precioTren = if ($ladoTren -eq "Up") { $upA } else { 100 - $upA }
             if ($precioTren -le 65 -and $precioTren -ge 15) {
+                $script:sombraMin = 15; $script:sombraMax = 65   # SOMBRA: rango del tren
                 if ([Math]::Abs($btc30) -ge 0.07) { $dol = $btc - $refB30.P; $mov = "$(Pct $btc30) en 30 s" } else { $dol = $btc - $refT.P; $mov = "$(Pct $btcT) en 2 min" }
                 $dolTxt = "$(if ($dol -ge 0) { '+' } else { '-' })`$$([math]::Round([Math]::Abs($dol)))"
                 $titulo = if ($dirB -gt 0) { "$([char]::ConvertFromUtf32(0x1F680))$([char]::ConvertFromUtf32(0x1F4C8)) BTC SE DISPARO $dolTxt ($mov)" } else { "$([char]::ConvertFromUtf32(0x1F6A8))$([char]::ConvertFromUtf32(0x1F4C9)) BTC SE DESPLOMO $dolTxt ($mov)" }
@@ -1053,6 +1091,7 @@ while ((Get-Date) -lt $limite) {
                     $upB = [double]::Parse($mB.yes_ask_dollars, $inv) * 100
                     $precioB = if ($ladoB -eq "Up") { $upB } else { [double]::Parse($mB.no_ask_dollars, $inv) * 100 }
                     if ($precioB -le 65 -and $precioB -ge 15) {
+                        $script:sombraMin = 15; $script:sombraMax = 65   # SOMBRA: rango del tren
                         if ([Math]::Abs($btc30) -ge 0.07) { $dolB = $btc - $refB30.P; $movB = "$(Pct $btc30) en 30 s" } else { $dolB = $btc - $refT.P; $movB = "$(Pct $btcT) en 2 min" }
                         $dolBTxt = "$(if ($dolB -ge 0) { '+' } else { '-' })`$$([math]::Round([Math]::Abs($dolB)))"
                         $tituloB = if ($dirB2 -gt 0) { "$([char]::ConvertFromUtf32(0x1F680))$([char]::ConvertFromUtf32(0x1F4C8)) BTC SE DISPARO $dolBTxt ($movB)" } else { "$([char]::ConvertFromUtf32(0x1F6A8))$([char]::ConvertFromUtf32(0x1F4C9)) BTC SE DESPLOMO $dolBTxt ($movB)" }
