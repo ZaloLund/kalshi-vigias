@@ -224,6 +224,30 @@ if ($cerradas.Count) {
         }
         "  {0,-16} termina en `${1,7}  ({2})  punto mas bajo `${3}" -f $modo, $b.ToString('0.00', $inv), (& $plata ($b - $BancaInicial)), $mn.ToString('0.00', $inv)
     }
+    # CONFIANZA (6/12, OK de Zalo; idea de JAR «go light»): el vigia anota en practica_confianza.csv los puntos de cada
+    # compra (0-2: otras reglas que ya compraron ese lado en la ventana + 1 si cuesta <=60c). Se compara «siempre 1
+    # contrato» con «1/2/3 contratos segun puntos, y con 0 puntos vende en el CASH OUT si hubo (salida temprana)».
+    $fCf = Join-Path $reg "practica_confianza.csv"
+    if (-not $Archivo -and (Test-Path $fCf)) {
+        $pts = @{}; foreach ($x in (Import-Csv $fCf)) { $pts["$($x.ticker)|$($x.regla)|$($x.lado)"] = [int]$x.puntos }
+        $vtaCO = @{}; foreach ($x in $coTodos) { $k = "$($x.ticker)|$($x.tipo)|$($x.lado)"; if (-not $vtaCO.ContainsKey($k)) { $vtaCO[$k] = [double]::Parse($x.venta_c, $inv) } }
+        $conP = @($cerradas | Where-Object { $pts.ContainsKey("$($_.Ticker)|$($_.Regla)|$($_.Lado)") } | Sort-Object T)
+        if ($conP.Count) {
+            ""
+            "CONFIANZA (compras con puntaje desde el 6/12: $($conP.Count)):"
+            foreach ($p in 0, 1, 2) { $x = @($conP | Where-Object { $pts["$($_.Ticker)|$($_.Regla)|$($_.Lado)"] -eq $p }); if ($x.Count) { "  {0} punto(s): {1,4} compras, {2}c por contrato" -f $p, $x.Count, ((Suma $x 'NetoC') / $x.Count * 100).ToString('+0.0;-0.0', $inv) } }
+            foreach ($modo in 'siempre 1 contrato', '1/2/3 por confianza') {
+                $b = 0.0; $pico = 0.0; $caida = 0.0; $n = 0
+                foreach ($o in $conP) {
+                    $k = "$($o.Ticker)|$($o.Regla)|$($o.Lado)"; $q = if ($modo -eq 'siempre 1 contrato') { 1 } else { $pts[$k] + 1 }
+                    $v = $o.NetoC
+                    if ($modo -ne 'siempre 1 contrato' -and $pts[$k] -eq 0 -and $vtaCO.ContainsKey($k)) { $vt = $vtaCO[$k]; $v = ($vt - $o.Precio) / 100 - (Comision $o.Precio) - (Comision $vt) }
+                    $n += $q; $b += $q * $v; if ($b -gt $pico) { $pico = $b }; if ($pico - $b -gt $caida) { $caida = $pico - $b }
+                }
+                "  {0,-20} {1} con {2} contratos | peor caida -`${3}" -f $modo, (& $plata $b), $n, $caida.ToString('0.00', $inv)
+            }
+        }
+    }
     ""
 }
 

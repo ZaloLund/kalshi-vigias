@@ -199,7 +199,14 @@ function Anotar-Practica([string]$tk, [string]$regla, [string]$ladoP, [double]$p
         $clave = "$tk|$regla|$ladoP"
         # Solo precios que se pueden comprar de verdad (1c a 99c); 0c / 100c = lado ya muerto, no es una apuesta
         if ($script:practicaHecha.ContainsKey($clave) -or $precio -lt 1 -or $precio -gt 99) { return }
+        # CONFIANZA (6/12, OK de Zalo): cuantas OTRAS reglas ya compraron el mismo lado en esta ventana + 1 si cuesta <=60c
+        # (tope 2). Se anota aparte en practica_confianza.csv; kalshi_practica compara «siempre 1 contrato» con 1/2/3.
+        $otras = @($script:practicaHecha.Keys | Where-Object { $_ -like "$tk|*|$ladoP" }).Count
+        $pts = [Math]::Min(2, $otras + $(if ($precio -le 60) { 1 } else { 0 }))
         $script:practicaHecha[$clave] = 1
+        $fCf = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_confianza.csv"
+        if (-not (Test-Path $fCf)) { Add-Content $fCf "hora,moneda,ticker,regla,lado,puntos" -Encoding UTF8 }
+        Add-Content $fCf ("{0},{1},{2},{3},{4},{5}" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv), $Moneda, $tk, $regla, $ladoP, $pts) -Encoding UTF8
         $fP = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\practica_compras.csv"
         if (-not (Test-Path $fP)) { Add-Content $fP "hora,moneda,ticker,regla,lado,precio_c,min_rest" -Encoding UTF8 }
         Add-Content $fP ("{0},{1},{2},{3},{4},{5},{6}" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv), $Moneda, $tk, $regla, $ladoP, (F $precio '0.0'), (F $minRest '0.0')) -Encoding UTF8
@@ -250,7 +257,7 @@ function Texto-Stats([string]$regla) {
 # 1/12 (2da version): una vuelta abierta POR ESTRATEGIA a la vez, asi cada una se mide sola sin taparse con las otras.
 $script:scalps = @{}
 $script:scalpHecho = @{}
-$reglasScalp = 'TREN', 'TREN FUERTE', 'REACCIONO A BTC', 'BUENA OPORTUNIDAD', 'CAMBIO DE LADO', 'NEAR ATRASADO', 'SOBRERREACCION', 'LIBRO', 'ADELANTO 0.08', 'ADELANTO 0.12'
+$reglasScalp = 'TREN', 'TREN FUERTE', 'REACCIONO A BTC', 'BUENA OPORTUNIDAD', 'CAMBIO DE LADO', 'NEAR ATRASADO', 'SOBRERREACCION', 'LIBRO', 'ADELANTO 0.08', 'ADELANTO 0.12', 'ADELANTO NEAR 0.05'
 # 3/12 VERSIONES A/B DE SALIDA (pedido de Zalo): la misma senal abre 3 vueltas en paralelo, cada una con su salida:
 #   base  = +5c / -5c / 3 min (la de siempre, anotada con el nombre de la regla)
 #   +10c  = vende a +10c o -10c, sin limite de minutos (hasta 30 s del cierre) -> "<regla> +10c"
@@ -259,6 +266,8 @@ $script:versScalp = @(@{ Suf = ''; Gana = 5; Corta = 5; MaxSeg = 180 }, @{ Suf =
 function Abrir-Scalp([string]$tk, [string]$regla, [string]$ladoS, [double]$precio, [double]$minRest) {
     try {
         if ($regla -notin $reglasScalp) { return }
+        # 6/12 (OK de Zalo): los scalps de NEAR perdian en todos los horarios (-2.0c en 4,025): NEAR solo con ADELANTO NEAR
+        if ($Moneda -eq 'NEAR' -and $regla -notlike 'ADELANTO*') { return }
         if ($minRest -lt 2 -or $precio -lt 10 -or $precio -gt 90) { return }
         $abiertas = 0
         # ADELANTO (5/12): una sola version, vende a los 60 s (asi salio en el estudio de BTC)
@@ -535,6 +544,29 @@ while ((Get-Date) -lt $limite) {
                                 $rA = 'ADELANTO ' + $xA.ToString('0.00', $inv)
                                 Anotar-Practica $m.ticker $rA $ladoA $askA $minRE
                                 Abrir-Scalp $m.ticker $rA $ladoA $askA $minRE
+                            }
+                        }
+                    }
+                }
+            }
+            # 9) ADELANTO NEAR (6/12, OK de Zalo; plata de mentira): igual que ADELANTO pero el disparador es el INDICE de
+            #    Kalshi de NEAR (no hay spot de NEAR en el log): se movio 0.05%+ en ~10 s y el Up de Kalshi todavia no se
+            #    movio 2c -> ese lado (2+ min, 10-90c). Estudio 5/12: vender a los 60 s +3.4c en 957 vueltas.
+            #    Se anota aguantando ("ADELANTO NEAR 0.05") y como scalp que vende a los 60 s ("ADELANTO NEAR 0.05 60s").
+            if ($Moneda -eq 'NEAR' -and $ik) {
+                if (-not $script:ixHist -or $script:ixHistTk -ne $m.ticker) { $script:ixHist = New-Object System.Collections.Generic.List[object]; $script:ixHistTk = $m.ticker }
+                $script:ixHist.Add([pscustomobject]@{ T = $ahora; P = $ik })
+                while ($script:ixHist.Count -gt 0 -and ($ahora - $script:ixHist[0].T).TotalSeconds -gt 40) { $script:ixHist.RemoveAt(0) }
+                if ($segRE -ge 120) {
+                    $refN = $script:ixHist | Where-Object { ($ahora - $_.T).TotalSeconds -ge 10 } | Select-Object -Last 1
+                    $refUN = $script:upHist | Where-Object { ($ahora - $_.T).TotalSeconds -ge 10 } | Select-Object -Last 1
+                    if ($refN -and $refUN -and ($ahora - $refN.T).TotalSeconds -le 20) {
+                        $mvN = ($ik - $refN.P) / $refN.P * 100; $sgN = [Math]::Sign($mvN)
+                        if ([Math]::Abs($mvN) -ge 0.05 -and $sgN * ($upE - $refUN.Up) -lt 2) {
+                            $ladoN = if ($sgN -gt 0) { 'Up' } else { 'Down' }; $askN = if ($sgN -gt 0) { $upE } else { $dnE }
+                            if ($askN -ge 10 -and $askN -le 90) {
+                                Anotar-Practica $m.ticker 'ADELANTO NEAR 0.05' $ladoN $askN $minRE
+                                Abrir-Scalp $m.ticker 'ADELANTO NEAR 0.05' $ladoN $askN $minRE
                             }
                         }
                     }
