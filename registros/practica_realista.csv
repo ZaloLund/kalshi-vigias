@@ -1249,3 +1249,11 @@
 2026-12-07 14:17:45,2026-12-07 14:17:46,KXBTC15M-26DEC071730-30,ADELANTO 0.08,Down,36.0,43.0,38.0,0,0.00,0.00,0.00,0.58,0.57,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 43c > tope 38c",12.2
 2026-12-07 14:25:44,2026-12-07 14:25:44,KXBTC15M-26DEC071730-30,ADELANTO 0.08,Up,74.0,91.4,76.0,0,0.00,0.00,0.00,0.30,0.27,0.03,0.01,no llenada,"en el atraso el precio paso el tope: ask 91c > tope 76c",4.3
 2026-12-07 14:25:44,2026-12-07 14:25:45,KXBTC15M-26DEC071730-30,ADELANTO 0.12,Up,74.0,92.9,76.0,0,0.00,0.00,0.00,0.41,0.40,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 93c > tope 76c",4.3
+2026-12-07 14:35:11,2026-12-07 14:35:12,KXBTC15M-26DEC071745-45,CAMBIO DE LADO,Down,64.0,66.0,66.0,0,0.00,0.00,0.00,0.51,0.50,0.01,0.01,no llenada,"banca sin plata: $0.01",9.8
+2026-12-07 14:35:33,2026-12-07 14:35:33,KXBTC15M-26DEC071745-45,POLY DIFERENTE,Down,60.0,70.0,62.0,0,0.00,0.00,0.00,0.48,0.47,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 70c > tope 62c",9.4
+2026-12-07 14:35:50,2026-12-07 14:35:50,KXBTC15M-26DEC071745-45,TREN FUERTE,Down,60.0,71.0,62.0,0,0.00,0.00,0.00,0.35,0.32,0.02,0.01,no llenada,"en el atraso el precio paso el tope: ask 71c > tope 62c",9.2
+2026-12-07 14:40:14,2026-12-07 14:40:14,KXBTC15M-26DEC071745-45,ADELANTO 0.08,Up,38.0,65.0,40.0,0,0.00,0.00,0.00,0.35,0.34,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 65c > tope 40c",4.8
+2026-12-07 14:40:16,2026-12-07 14:40:17,KXBTC15M-26DEC071745-45,ADELANTO 0.12,Up,38.0,71.0,40.0,0,0.00,0.00,0.00,0.45,0.44,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 71c > tope 40c",4.7
+2026-12-07 14:40:21,2026-12-07 14:40:21,KXBTC15M-26DEC071745-45,POLY DIFERENTE,Up,38.0,73.0,40.0,0,0.00,0.00,0.00,0.37,0.36,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 73c > tope 40c",4.6
+2026-12-07 14:40:58,2026-12-07 14:40:58,KXBTC15M-26DEC071745-45,CAMBIO DE LADO,Up,72.0,80.0,74.0,0,0.00,0.00,0.00,0.44,0.43,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 80c > tope 74c",4.0
+2026-12-07 14:41:27,2026-12-07 14:41:27,KXBTC15M-26DEC071745-45,ADELANTO 0.08,Down,22.0,12.0,24.0,0,0.00,0.00,0.00,0.33,0.32,0.01,0.01,no llenada,"banca sin plata: $0.01",3.5
