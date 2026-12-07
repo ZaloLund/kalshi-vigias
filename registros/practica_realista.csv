@@ -1146,3 +1146,14 @@
 2026-12-07 11:33:53,2026-12-07 11:33:53,KXBTC15M-26DEC071445-45,VALOR JUSTO,Down,63.0,72.0,65.0,0,0.00,0.00,0.00,0.27,0.26,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 72c > tope 65c",11.1
 2026-12-07 11:34:02,2026-12-07 11:34:03,KXBTC15M-26DEC071445-45,ADELANTO 0.08,Up,29.0,37.0,31.0,0,0.00,0.00,0.00,0.55,0.53,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 37c > tope 31c",10.9
 2026-12-07 11:37:56,2026-12-07 11:37:57,KXBTC15M-26DEC071445-45,POLY DIFERENTE,Up,23.0,40.0,25.0,0,0.00,0.00,0.00,0.39,0.38,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 40c > tope 25c",7.0
+2026-12-07 11:38:28,2026-12-07 11:38:29,KXBTC15M-26DEC071445-45,ADELANTO 0.12,Up,41.0,72.0,43.0,0,0.00,0.00,0.00,0.61,0.60,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 72c > tope 43c",6.5
+2026-12-07 11:39:05,2026-12-07 11:39:06,KXBTC15M-26DEC071445-45,CAMBIO DE LADO,Up,70.0,67.0,72.0,0,0.00,0.00,0.00,0.71,0.68,0.02,0.01,no llenada,"banca sin plata: $0.01",5.9
+2026-12-07 11:39:18,2026-12-07 11:39:18,KXBTC15M-26DEC071445-45,TREN FUERTE,Up,63.0,69.0,65.0,0,0.00,0.00,0.00,0.38,0.37,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 69c > tope 65c",5.7
+2026-12-07 11:40:47,2026-12-07 11:40:48,KXBTC15M-26DEC071445-45,ALTA PROBABILIDAD,Up,75.0,79.0,77.0,0,0.00,0.00,0.00,0.33,0.32,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 79c > tope 77c",4.2
+2026-12-07 11:45:29,2026-12-07 11:45:30,KXBTC15M-26DEC071500-00,TREN FUERTE,Down,55.0,66.0,57.0,0,0.00,0.00,0.00,0.27,0.26,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 66c > tope 57c",14.5
+2026-12-07 11:46:05,2026-12-07 11:46:07,KXBTC15M-26DEC071500-00,ADELANTO 0.08,Up,40.0,51.0,42.0,0,0.00,0.00,0.00,1.58,1.55,0.02,0.01,no llenada,"en el atraso el precio paso el tope: ask 51c > tope 42c",13.9
+2026-12-07 11:47:18,2026-12-07 11:47:18,KXBTC15M-26DEC071500-00,ADELANTO 0.08,Down,45.0,48.0,47.0,0,0.00,0.00,0.00,0.29,0.28,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 48c > tope 47c",12.7
+2026-12-07 11:47:23,2026-12-07 11:47:23,KXBTC15M-26DEC071500-00,TREN FUERTE,Up,56.0,59.0,58.0,0,0.00,0.00,0.00,0.38,0.36,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 59c > tope 58c",12.6
+2026-12-07 11:47:30,2026-12-07 11:47:30,KXBTC15M-26DEC071500-00,CAMBIO DE LADO,Up,56.0,60.0,58.0,0,0.00,0.00,0.00,0.59,0.57,0.01,0.01,no llenada,"en el atraso el precio paso el tope: ask 60c > tope 58c",12.5
+2026-12-07 11:50:33,2026-12-07 11:50:34,KXBTC15M-26DEC071500-00,POLY DIFERENTE,Up,44.0,61.0,46.0,0,0.00,0.00,0.00,0.40,0.38,0.02,0.01,no llenada,"en el atraso el precio paso el tope: ask 61c > tope 46c",9.4
+2026-12-07 11:50:46,2026-12-07 11:50:46,KXBTC15M-26DEC071500-00,VALOR JUSTO,Down,36.0,32.0,38.0,0,0.00,0.00,0.00,0.28,0.27,0.01,0.01,no llenada,"banca sin plata: $0.01",9.2
