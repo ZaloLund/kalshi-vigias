@@ -51,6 +51,10 @@ foreach ($m in 'near', 'btc') {
 }
 $lp = Join-Path $reg "poly_btc_log.csv"   # Polymarket vs Kalshi cada 10 s (3/12)
 if (Test-Path $lp) { Move-Item $lp (Join-Path $reg "logs\${sello}_poly_btc.csv") -Force }
+foreach ($m in 'near', 'btc') {   # libro real cada vuelta (7/12)
+    $lb = Join-Path $reg "libro_${m}_log.csv"
+    if (Test-Path $lb) { Move-Item $lb (Join-Path $reg "logs\${sello}_libro_${m}.csv") -Force }
+}
 Guardar "practica: fin de corrida $sello"
 foreach ($f in 'vigia_near.err', 'vigia_btc.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
 Write-Output "Listo."

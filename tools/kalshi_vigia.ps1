@@ -574,6 +574,90 @@ function Fin([string]$motivo, $m, [double]$pK, [double]$obj, [double]$colchon, [
     exit 0
 }
 
+# JAR FLIP y JAR LOCK EN SOMBRA (7/12, OK de Zalo «Metelo de una»; plata de MENTIRA, solo anota, no compra ni avisa).
+# Zonas de soporte/resistencia = puntos de giro de las velas de 15 min y 1 h de BTC (Coinbase; un maximo o minimo
+# que supera a las 2 velas de cada lado), a menos de 1.5% del precio. Cada 5 min se recalculan.
+# Toque = el spot llega a 0.03% de una zona; rebote = dentro de 60 s vuelve a alejarse 0.04%+ hacia el lado de donde vino.
+#   Rebote en un soporte (venia de arriba) favorece al Up; en una resistencia (venia de abajo) favorece al Down.
+# FLIP = el rebote favorece al lado que va PERDIENDO y ese lado cuesta 35-45c en el libro -> "compra" ese lado; salidas
+#        medidas: vender al bid a 85c, a 90c, o aguantar al cierre. LOCK = el rebote favorece al que va GANANDO y cuesta
+#        50-62c en el libro -> "compra" y aguanta. 2+ min al cierre, 1 por ventana y regla. Registro: sombra_jar.csv y
+#        sombra_jar_salidas.csv; resumen en tools\kalshi_realista.ps1.
+$script:jarZonas = @(); $script:jarZonasT = [datetime]::MinValue; $script:jarToque = $null; $script:jarHecho = @{}
+$script:jarAbiertas = New-Object System.Collections.Generic.List[object]; $script:libroV = $null
+function Jar-Zonas {
+    if (((Get-Date) - $script:jarZonasT).TotalMinutes -lt 5) { return }
+    $script:jarZonasT = Get-Date
+    try {
+        $niv = @()
+        foreach ($g in 900, 3600) {
+            $raw = Invoke-RestMethod "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=$g" -Headers $h -TimeoutSec 5
+            $v = @($raw | ForEach-Object { ,$_ } | Sort-Object { [long]$_[0] })   # viejas primero; [t, low, high, open, close, vol]
+            for ($i = 2; $i -lt $v.Count - 2; $i++) {
+                $hi = [double]$v[$i][2]; $lo = [double]$v[$i][1]; $esH = $true; $esL = $true
+                foreach ($j in ($i - 2), ($i - 1), ($i + 1), ($i + 2)) { if ([double]$v[$j][2] -ge $hi) { $esH = $false }; if ([double]$v[$j][1] -le $lo) { $esL = $false } }
+                if ($esH) { $niv += $hi }; if ($esL) { $niv += $lo }
+            }
+        }
+        $ref = [double]$v[-1][4]
+        $z = @(); foreach ($n in ($niv | Where-Object { [Math]::Abs($_ - $ref) / $ref -le 0.015 } | Sort-Object)) { if (-not $z.Count -or ($n - $z[-1]) / $n -gt 0.0005) { $z += $n } }
+        $script:jarZonas = $z
+    } catch { }
+}
+function Jar-Revisar($m, [double]$btc, [double]$pK, [double]$obj, [datetime]$ahora) {
+    if ($Moneda -ne 'BTC') { return }
+    $lv = $script:libroV; if (-not $lv -or $lv.Tk -ne $m.ticker) { return }
+    $regD = Join-Path (Split-Path $PSScriptRoot -Parent) "registros"
+    # salidas de las FLIP abiertas (bid real del libro)
+    foreach ($a in $script:jarAbiertas.ToArray()) {
+        if ($a.Tk -ne $m.ticker) { $script:jarAbiertas.Remove($a) | Out-Null; continue }
+        $bid = if ($a.Lado -eq 'Up') { $lv.UpBid } else { $lv.DnBid }
+        foreach ($obj2 in 85, 90) {
+            if ($bid -ge $obj2 -and -not $a.Hechas.ContainsKey($obj2)) {
+                $a.Hechas[$obj2] = 1
+                $fS = Join-Path $regD "sombra_jar_salidas.csv"
+                if (-not (Test-Path $fS)) { Add-Content $fS "clave,salida,hora,bid_c" -Encoding UTF8 }
+                Add-Content $fS ("{0},{1},{2},{3}" -f $a.Clave, $obj2, $ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv), (F $bid '0.0')) -Encoding UTF8
+            }
+        }
+    }
+    Jar-Zonas
+    if (-not $script:jarZonas.Count -or $obj -le 0) { return }
+    $t = $script:jarToque
+    if ($t -and (($ahora - $t.T).TotalSeconds -gt 60 -or $t.Tk -ne $m.ticker)) { $t = $null; $script:jarToque = $null }
+    if (-not $t) {
+        foreach ($z in $script:jarZonas) {
+            if ([Math]::Abs($btc - $z) / $z -le 0.0003) {
+                # de donde venia: el precio de hace ~20 s
+                $prev = $btcHist | Where-Object { ($ahora - $_.T).TotalSeconds -ge 15 } | Select-Object -Last 1
+                if ($prev -and [Math]::Abs($prev.P - $z) / $z -gt 0.0003) { $script:jarToque = [pscustomobject]@{ T = $ahora; Z = $z; Arriba = ($prev.P -gt $z); Tk = $m.ticker } }
+                break
+            }
+        }
+        return
+    }
+    # rebote: vuelve a alejarse 0.04% hacia el lado de donde vino
+    $reb = if ($t.Arriba) { ($btc - $t.Z) / $t.Z -ge 0.0004 } else { ($t.Z - $btc) / $t.Z -ge 0.0004 }
+    if (-not $reb) { return }
+    $script:jarToque = $null
+    $segR = (([datetime]$m.close_time).ToUniversalTime() - $ahora.ToUniversalTime()).TotalSeconds
+    if ($segR -lt 120) { return }
+    $fav = if ($t.Arriba) { 'Up' } else { 'Down' }
+    $lider = if ($pK -ge $obj) { 'Up' } else { 'Down' }
+    $ask = if ($fav -eq 'Up') { $lv.UpAsk } else { $lv.DnAsk }
+    $regla = $null
+    if ($fav -ne $lider -and $ask -ge 35 -and $ask -le 45) { $regla = 'JAR FLIP' }
+    elseif ($fav -eq $lider -and $ask -ge 50 -and $ask -le 62) { $regla = 'JAR LOCK' }
+    if (-not $regla -or $script:jarHecho.ContainsKey("$($m.ticker)|$regla")) { return }
+    $script:jarHecho["$($m.ticker)|$regla"] = 1
+    $clave = "$($ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv))|$($m.ticker)|$regla|$fav"
+    $fJ = Join-Path $regD "sombra_jar.csv"
+    if (-not (Test-Path $fJ)) { Add-Content $fJ "clave,hora,ticker,regla,lado,ask_libro_c,zona,tipo_zona,btc,min_rest" -Encoding UTF8 }
+    Add-Content $fJ ((@($clave, $ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv), $m.ticker, $regla, $fav, (F $ask '0.0'), (F $t.Z '0.00'), $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $btc '0.00'), (F ($segR / 60) '0.0'))) -join ',') -Encoding UTF8
+    if ($regla -eq 'JAR FLIP') { $script:jarAbiertas.Add([pscustomobject]@{ Clave = $clave; Tk = $m.ticker; Lado = $fav; Hechas = @{} }) }
+    Write-Output "  [sombra jar] $regla $fav a $(F $ask '0.0')c (rebote en $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }) $(F $t.Z '0'))"
+}
+
 $m = Get-Mercado
 Cargar-Realista   # REALISTA: compras abiertas de corridas anteriores (para avisar su cierre)
 # DESFASE CORREGIDO (pedido de Zalo, 29/11): el objetivo de Kalshi es el promedio del indice CF en el minuto antes
@@ -607,6 +691,19 @@ while ((Get-Date) -lt $limite) {
     try {
         Revisar-Stats
         $tM0 = Get-Date; $m = Get-Mercado; $script:tMercado = $tM0.AddSeconds(((Get-Date) - $tM0).TotalSeconds / 2)   # REALISTA: cuando se leyo el mercado
+        # LIBRO CADA VUELTA (7/12, para estudiar todo a precio REAL: /markets llega viejo). Solo lee y anota: mejor bid/ask
+        # de Up y Down y cuanto hay en el mejor bid. Registro registros\libro_<moneda>_log.csv (a registros\logs al terminar).
+        try {
+            $tB0 = Get-Date
+            $obV = (Invoke-RestMethod "$kalshi/markets/$($m.ticker)/orderbook?depth=5" -Headers $h -TimeoutSec 3).orderbook_fp
+            $tBv = $tB0.AddSeconds(((Get-Date) - $tB0).TotalSeconds / 2)
+            $topV = { param($l) $b = $null; foreach ($x in @(@($l) | Where-Object { $_ })) { $pp = [double]::Parse($x[0], $inv) * 100; if (-not $b -or $pp -gt $b[0]) { $b = @($pp, [double]::Parse($x[1], $inv)) } }; if ($b) { $b } else { @(-1, 0) } }
+            $bY = & $topV $obV.yes_dollars; $bN = & $topV $obV.no_dollars
+            $script:libroV = [pscustomobject]@{ Tk = $m.ticker; UpBid = $bY[0]; DnBid = $bN[0]; UpAsk = $(if ($bN[0] -ge 0) { 100 - $bN[0] } else { -1 }); DnAsk = $(if ($bY[0] -ge 0) { 100 - $bY[0] } else { -1 }) }   # JAR en sombra
+            $fLb = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\libro_$($Moneda.ToLower())_log.csv"
+            if (-not (Test-Path $fLb)) { Add-Content $fLb "hora,ticker,up_bid,up_ask,down_bid,down_ask,up_bid_q,down_bid_q,markets_up_ask" -Encoding UTF8 }
+            Add-Content $fLb ((@($tBv.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $m.ticker, (F $bY[0] '0.0'), (F $(if ($bN[0] -ge 0) { 100 - $bN[0] } else { -1 }) '0.0'), (F $bN[0] '0.0'), (F $(if ($bY[0] -ge 0) { 100 - $bY[0] } else { -1 }) '0.0'), (F $bY[1] '0'), (F $bN[1] '0'), (F ([double]::Parse($m.yes_ask_dollars, $inv) * 100) '0.0'))) -join ',') -Encoding UTF8
+        } catch { }
         if ($m.ticker -ne $ticker) {
             Write-Output "La ventana cerro y abrio otra ($($m.ticker)) a las $(Hora)."
             if (-not $Continuo) { exit 0 }
@@ -800,6 +897,7 @@ while ((Get-Date) -lt $limite) {
                 }
             } catch { }
         }
+        try { Jar-Revisar $m $btc $pK $obj $ahora } catch { }   # JAR FLIP / LOCK en sombra (7/12)
         # NEAR BAJADA/SUBIDA SOSTENIDA (29/11): NEAR se movio 0.15%+ en ~2.5-3 min (en el vigia de BTC lo hace la regla de BTC)
         if ($Moneda -ne "BTC" -and $segN3 -ge 150 -and [Math]::Abs($near3) -ge 0.15) {
             $dolN = $p - $nearHist[0].P

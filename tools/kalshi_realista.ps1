@@ -102,7 +102,30 @@ if (Test-Path $fSo) {
     }
     if ($partes.Count) { $lineaSombra = "SOMBRA LIBRO (decidir con el libro fresco, c/contrato): " + ($partes -join ' | ') }
 }
-if ($Resumen) { $linea; if ($lineaSombra) { $lineaSombra }; return }
+# JAR FLIP / LOCK EN SOMBRA (7/12): 1 contrato al ask real del libro; salidas: aguantar al cierre, vender al bid a 85c o a 90c
+# (si nunca llego, aguanta al cierre). Con comision de Kalshi.
+$lineaJar = $null; $tablaJar = @()
+$fJ = Join-Path $reg "sombra_jar.csv"
+if (Test-Path $fJ) {
+    $sal = @{}; $fJS = Join-Path $reg "sombra_jar_salidas.csv"
+    if (Test-Path $fJS) { foreach ($x in (Import-Csv $fJS)) { $sal["$($x.clave)|$($x.salida)"] = & $D $x.bid_c } }
+    $jr = @(Import-Csv $fJ | Where-Object { [datetime]::ParseExact($_.hora, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $r = Get-Resultado $_.ticker; if (-not $r) { return }
+        $g = ($r -eq 'yes') -eq ($_.lado -eq 'Up'); $p = & $D $_.ask_libro_c
+        $aguanta = $(if ($g) { (100 - $p) / 100 } else { -$p / 100 }) - (Comision $p)
+        $v85 = if ($sal.ContainsKey("$($_.clave)|85")) { $b = $sal["$($_.clave)|85"]; ($b - $p) / 100 - (Comision $p) - (Comision $b) } else { $aguanta }
+        $v90 = if ($sal.ContainsKey("$($_.clave)|90")) { $b = $sal["$($_.clave)|90"]; ($b - $p) / 100 - (Comision $p) - (Comision $b) } else { $aguanta }
+        [pscustomobject]@{ Regla = $_.regla; G = $g; P = $p; A = $aguanta; V85 = $v85; V90 = $v90 }
+    })
+    $pj = @()
+    foreach ($g in ($jr | Group-Object Regla | Sort-Object Name)) {
+        $x = @($g.Group); $av = { param($f) (& $cent ((@($x | ForEach-Object $f) | Measure-Object -Average).Average * 100)) }
+        $tablaJar += "{0,-9} {1,4} compras, gana {2,3}%, precio {3,3:0}c | aguantar {4} | vender a 85c {5} | a 90c {6} por contrato{7}" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object G).Count / $x.Count * 100), ($x | Measure-Object P -Average).Average, (& $av { $_.A }), (& $av { $_.V85 }), (& $av { $_.V90 }), $(if ($x.Count -lt 100) { " (faltan $(100 - $x.Count) para veredicto)" } else { '' })
+        $pj += "{0} {1} aguantar {2} ({3})" -f $g.Name, '', (& $av { $_.A }), $x.Count
+    }
+    if ($pj.Count) { $lineaJar = "SOMBRA JAR (libro real, c/contrato): " + ($pj -join ' | ') -replace '  ', ' ' }
+}
+if ($Resumen) { $linea; if ($lineaSombra) { $lineaSombra }; if ($lineaJar) { $lineaJar }; return }
 
 $periodo = if ($Dias -gt 0) { "ultimos $Dias dia(s)" } else { "desde el inicio" }
 "=== Zeta REALISTA - BTC (plata de MENTIRA, nunca se manda una orden) - $periodo ==="
@@ -139,3 +162,4 @@ if ($noL.Count) {
 "'por atraso' = cuanto subio el ask en ese tiempo; 'por libro' = cuanto de mas por comprar en niveles siguientes. Tope = ask de la senal + 2c."
 "Ojo (6/12): el ask de /markets (el que usa la simulacion actual) puede estar viejo varios segundos; el libro (/orderbook) es el precio real. Por eso Zeta REALISTA compra con el libro."
 if ($tablaSombra.Count) { ""; "=== SOMBRA LIBRO: las mismas senales decididas con el libro fresco (/orderbook), 1 contrato, aguantar ==="; $tablaSombra }
+if ($tablaJar.Count) { ""; "=== SOMBRA JAR: FLIP (lado perdedor 35-45c tras rebote en zona) y LOCK (lider 50-62c), libro real, 1 contrato ==="; $tablaJar }
