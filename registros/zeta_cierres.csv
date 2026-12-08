@@ -1,3 +1,5 @@
 ﻿clave,ticker,regla,lado,entrada_c,contratos,comision_entrada_usd,salida_c,neto_usd,banca_usd,motivo_salida,b70_c,b75_c,b80_c,hora_cierre
 2026-12-07 18:06:19|KXBTC15M-26DEC072115-15|ADELANTO|Down,KXBTC15M-26DEC072115-15,ADELANTO,Down,52.00,24,0.42,0.0,-12.90,37.10,cierre: perdio,0.0,0.0,0.0,2026-12-07 18:16:19
 2026-12-07 18:20:35|KXBTC15M-26DEC072130-30|ADELANTO|Down,KXBTC15M-26DEC072130-30,ADELANTO,Down,69.00,13,0.20,70.0,-0.27,36.83,toma: bid 70+ y aguantar no vale mas,70.0,77.0,81.0,2026-12-07 18:30:47
+2026-12-07 19:37:59|KXBTC15M-26DEC072245-45|ADELANTO floja|Down,KXBTC15M-26DEC072245-45,ADELANTO floja,Down,31.00,14,0.21,34.0,-0.01,36.82,el bid paga mas que aguantar,0.0,0.0,0.0,2026-12-07 19:45:33
+2026-12-07 19:38:54|KXBTC15M-26DEC072245-45|ADELANTO floja|Up,KXBTC15M-26DEC072245-45,ADELANTO floja,Up,66.00,6,0.10,80.0,0.67,37.49,toma floja o final: bid 65+ y 10c+ sobre la entrada,72.0,80.0,80.0,2026-12-07 19:45:33
