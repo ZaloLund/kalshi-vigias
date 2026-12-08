@@ -535,11 +535,18 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         if ($j -lt 60 -or $ask -lt 55 -or $ask -gt 92) { continue }
         $mx = ($script:fvHist | Where-Object { $_.Tk -eq $lb.Tk } | ForEach-Object { if ($lado -eq 'Up') { $_.Up } else { $_.Dn } } | Measure-Object -Maximum).Maximum
         $nuevos = @()
-        if (-not $script:fvHecho.ContainsKey("$($lb.Tk)|$lado|dip") -and $mx - $ask -ge [Math]::Max(4, 0.3 * (100 - $mx)) -and $j -ge $ask) { $script:fvHecho["$($lb.Tk)|$lado|dip"] = 1; $nuevos += 'DIP FAVORITO' }
-        if (-not $script:fvHecho.ContainsKey("$($lb.Tk)|$lado|adel") -and $j - $ask -ge 5) { $script:fvHecho["$($lb.Tk)|$lado|adel"] = 1; $nuevos += 'ADELANTO FAVORITO' }
-        foreach ($s in $nuevos) {
+        # 7/12 (caso JAR 8:30-8:45): se puede volver a entrar en la misma ventana despues de "vender" (la anterior del mismo
+        # tipo y lado llego a entrada+10 o a lo justo), hasta 4 por lado. Las re-entradas van como "#2", "#3", "#4" (tamano light, 1/8).
+        $puede = { param($k) $h = $script:fvHecho[$k]; (-not $h) -or ($h.N -lt 4 -and ($h.Ult.G10 -or $h.Ult.BJ)) }
+        $kD = "$($lb.Tk)|$lado|dip"; $kA = "$($lb.Tk)|$lado|adel"
+        if ((& $puede $kD) -and $mx - $ask -ge [Math]::Max(4, 0.3 * (100 - $mx)) -and $j -ge $ask) { $nuevos += , @('DIP FAVORITO', $kD) }
+        if ((& $puede $kA) -and $j - $ask -ge 5) { $nuevos += , @('ADELANTO FAVORITO', $kA) }
+        foreach ($nv in $nuevos) {
+            $k = $nv[1]; $n = if ($script:fvHecho[$k]) { $script:fvHecho[$k].N + 1 } else { 1 }
+            $s = if ($n -gt 1) { "$($nv[0]) #$n" } else { $nv[0] }
             Write-Output "  [zeta] favorito (sombra): $s $lado a $(F $ask '0')c (valor justo $(F $j '0')c, maximo 2 min $(F $mx '0')c)"
-            $script:fv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$s|$lado"; Tk = $lb.Tk; S = $s; Lado = $lado; P = $ask; Mr = $segR / 60; J = $j; T = Get-Date; Max = 0.0; G10 = 0.0; G10s = 0.0; B90 = 0.0; B90s = 0.0; BJ = 0.0; BJs = 0.0 })
+            $e = [pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$s|$lado"; Tk = $lb.Tk; S = $s; Lado = $lado; P = $ask; Mr = $segR / 60; J = $j; T = Get-Date; Max = 0.0; G10 = 0.0; G10s = 0.0; B90 = 0.0; B90s = 0.0; BJ = 0.0; BJs = 0.0 }
+            $script:fv.Add($e); $script:fvHecho[$k] = @{ N = $n; Ult = $e }
         }
     }
 }

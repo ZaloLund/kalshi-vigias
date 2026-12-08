@@ -141,14 +141,23 @@ if (Test-Path $fF) {
         $r = Resultado $_.ticker; if (-not $r) { return }
         $P = & $D $_.ask_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }; $comE = & $Cc $P; $agu = $fin - $P - $comE
         $sal = { param($c) if ($c) { $b = & $D $c; $b - $P - $comE - (& $Cc $b) } else { $agu } }
-        [pscustomobject]@{ S = $_.senal; P = $P; Gana = ($fin -eq 100); Agu = $agu; G10 = (& $sal $_.g10_c); B90 = (& $sal $_.b90_c); BJ = (& $sal $_.bj_c) }
+        [pscustomobject]@{ S = $_.senal; P = $P; Gana = ($fin -eq 100); Vende = [bool]($_.g10_c -or $_.bj_c); Agu = $agu; G10 = (& $sal $_.g10_c); B90 = (& $sal $_.b90_c); BJ = (& $sal $_.bj_c) }
     })
     if ($ff.Count) {
         ""; "=== FAVORITO EN SOMBRA (caso JAR 7:21): {0} entradas del lado favorito (c por contrato, con comisiones) ===" -f $ff.Count
         $avg = { param($z, $k) (($z | Measure-Object $k -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' }
         foreach ($g in ($ff | Group-Object S | Sort-Object Name)) {
             $x = @($g.Group)
-            "{0,-18} n={1,3} | ask prom {2,3}c | gana al cierre {3,3}% | aguantar {4,7} | entrada+10 {5,7} | a 90c {6,7} | cuando el bid paga lo justo {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'G10'), (& $avg $x 'B90'), (& $avg $x 'BJ')
+            "{0,-21} n={1,3} | ask prom {2,3}c | gana al cierre {3,3}% | aguantar {4,7} | entrada+10 {5,7} | a 90c {6,7} | cuando el bid paga lo justo {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'G10'), (& $avg $x 'B90'), (& $avg $x 'BJ')
+        }
+        # Re-entradas en la misma ventana (caso JAR 8:30-8:45): 2.a, 3.a y 4.a por separado, tamano light = 1/8 de la banca.
+        $re = @($ff | Where-Object { $_.S -match '#\d$' })
+        if ($re.Count) {
+            "Re-entradas (despues de vender, tamano light 1/8 de la banca = `${0}):" -f ($banca / 8).ToString('0.00', $inv)
+            foreach ($g in ($re | Group-Object { "re-entrada " + $_.S.Substring($_.S.Length - 2) } | Sort-Object Name)) {
+                $x = @($g.Group); $usd = ($x | ForEach-Object { [Math]::Floor($banca / 8 / ($_.P / 100)) * $_.BJ / 100 } | Measure-Object -Sum).Sum
+                "  {0}: n={1,3} | vendio con ganancia {2,3}% | gana al cierre {3,3}% | neto vendiendo a lo justo {4} por contrato, `${5} en total (light)" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object Vende).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avg $x 'BJ'), $usd.ToString('+0.00;-0.00', $inv)
+            }
         }
         $faltan = @($ff | Group-Object S | Where-Object { $_.Count -lt 100 }); if ($faltan.Count) { "(veredicto con 100: " + (($faltan | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + ")" }
     }
