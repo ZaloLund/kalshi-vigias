@@ -65,3 +65,6 @@
 2026-12-08 01:07:52,KXBTC15M-26DEC080415-15,ADELANTO floja,Up,venta,39.0,12,0.20,el bid paga mas que aguantar,32.8,47723.09,0.0,7.1,25.05
 2026-12-08 01:33:21,KXBTC15M-26DEC080445-45,ADELANTO floja,Up,compra,41.0,7,0.12,valor justo 49c vs ask 41c (atraso 0 s),49.5,47925.83,0.0,11.6,22.06
 2026-12-08 01:41:25,KXBTC15M-26DEC080445-45,ADELANTO floja,Up,venta,13.0,7,0.06,el bid paga mas que aguantar,2.3,47803.29,0.0,3.6,22.91
+2026-12-08 02:03:01,KXBTC15M-26DEC080515-15,ADELANTO floja,Down,compra,69.0,4,0.06,valor justo 77c vs ask 69c (atraso 0 s),77.0,47436.84,0.0,12.0,20.09
+2026-12-08 02:05:06,KXBTC15M-26DEC080515-15,ADELANTO floja,Down,venta,79.0,4,0.05,toma floja o final: bid 65+ y 10c+ sobre la entrada,79.8,47415.98,0.0,9.9,23.20
+2026-12-08 02:10:10,KXBTC15M-26DEC080515-15,ADELANTO fuerte,Up,compra,51.0,11,0.20,valor justo 63c vs ask 51c (atraso 0 s),63.1,47540.77,0.0,4.8,17.39
