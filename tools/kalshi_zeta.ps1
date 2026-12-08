@@ -26,13 +26,16 @@ $abierta = $null; $fA = Join-Path $reg 'zeta_abierta.csv'
 if (Test-Path $fA) { $abierta = Import-Csv $fA | Select-Object -First 1 }
 $fC = Join-Path $reg 'zeta_cierres.csv'
 $rows = @()
+$mrC = @{}; $fO0 = Join-Path $reg 'zeta_operaciones.csv'   # minutos que faltaban al comprar (para ver por minuto de la ventana)
+if (Test-Path $fO0) { foreach ($o in (Import-Csv $fO0 | Where-Object accion -eq 'compra')) { $mrC["$($o.hora)|$($o.ticker)"] = & $D $o.min_rest } }
 if (Test-Path $fC) {
     $rows = @(Import-Csv $fC | Where-Object { [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $n = [int]$_.contratos; $P = & $D $_.entrada_c; $comE = & $D $_.comision_entrada_usd
         $r = Resultado $_.ticker; $fin = if ($r) { if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 } } else { -1 }
         $alt = { param($b) if ($b -gt 0) { $n * ($b - $P) / 100 - $comE - (ComOrden $n $b) } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null } }
         $antes = [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv) -lt $CAMBIO
-        [pscustomobject]@{ Regla = $_.regla + $(if ($antes) { ' (antes del cambio)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
+        $k0 = ($_.clave.Split('|')[0..1] -join '|'); $tr = if ($mrC.ContainsKey($k0)) { $tq = 15 - $mrC[$k0]; if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' } } else { '?' }
+        [pscustomobject]@{ Tramo = $tr; Regla = $_.regla + $(if ($antes) { ' (antes del cambio)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
             B70 = (& $D $_.b70_c); B75 = (& $D $_.b75_c); B80 = (& $D $_.b80_c)
             F70 = (& $alt (& $D $_.b70_c)); F75 = (& $alt (& $D $_.b75_c)); F80 = (& $alt (& $D $_.b80_c)); Agu = $(if ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }) }
     })
@@ -51,6 +54,9 @@ foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
     "{0,-10} {1,3} oper. | aciertos {2,3}% | neto {3} ({4}c por contrato) | el bid llego a 70c: {5}%, 75c: {6}%, 80c: {7}%" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)), ((($x | Measure-Object Neto -Sum).Sum / $ctr * 100).ToString('+0.0;-0.0', $inv)), [Math]::Round(@($x | Where-Object { $_.B70 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B75 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B80 -gt 0 }).Count / $x.Count * 100)
     "           salidas en sombra (mismas compras): Zeta {0} | fijo 70c {1} | fijo 75c {2} | fijo 80c {3} | aguantar siempre {4}" -f (& $pl (($x | Measure-Object Neto -Sum).Sum)), (& $sum 'F70'), (& $sum 'F75'), (& $sum 'F80'), (& $sum 'Agu')
 }
+""
+"Por minuto de la ventana al comprar (JAR espera unos minutos antes de entrar):"
+foreach ($tq in '0-3', '3-7', '7-10', '10+') { $x = @($rows | Where-Object Tramo -eq $tq); if ($x.Count) { "  min {0,-5} {1,3} oper. | aciertos {2,3}% | neto {3}" -f $tq, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)) } }
 ""
 "Por que vendio:"
 $rows | Group-Object Motivo | Sort-Object Count -Descending | ForEach-Object { "  {0,3} x {1}: neto {2}" -f $_.Count, $_.Name, (& $pl (($_.Group | Measure-Object Neto -Sum).Sum)) }
@@ -102,7 +108,8 @@ if (Test-Path $fV) {
         $agu = $fin - $P - $comE
         $f75 = if ($_.f75_c) { $b = & $D $_.f75_c; $b - $P - $comE - (& $Cc $b) } else { $agu }
         $con = if ($_.contra_c) { $b = & $D $_.contra_c; $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) } else { $agu }
-        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
+        $tr = $($tq = 15 - (& $D $_.min_rest); if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' })
+        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
     })
     if ($vv.Count) {
         ""; "=== SENALES DE VELAS EN SOMBRA (Zalo): {0} entradas al libro real (c por contrato, con comisiones) ===" -f $vv.Count
@@ -112,6 +119,9 @@ if (Test-Path $fV) {
             "{0,-28} n={1,3} | ask prom {2,4}c | gana al cierre {3,3}% | llega a 75c {4,3}% | aguantar {5,7} | fijo 75 {6,7} | vende con vela contraria {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con')
         }
         $faltan = @($vv | Group-Object S | Where-Object { $_.Count -lt 100 }); if ($faltan.Count) { "(veredicto con 100 por senal: " + (($faltan | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + ")" }
+        # 7/12 (dato del Discord: JAR «nunca hace la call tan temprano, espera a ver un poco»): las mismas entradas segun el minuto de la ventana
+        "Segun el minuto de la ventana en que salio la senal (todas las senales juntas; la regla de JAR es esperar unos minutos):"
+        foreach ($tq in '0-3', '3-7', '7-10', '10+') { $x = @($vv | Where-Object Tramo -eq $tq); if ($x.Count) { "  min {0,-5} n={1,3} | gana al cierre {2,3}% | llega a 75c {3,3}% | aguantar {4,7} | fijo 75 {5,7} | vela contraria {6,7}" -f $tq, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con') } }
     }
     $fVV = Join-Path $reg 'sombra_velas_ventanas.csv'
     if (Test-Path $fVV) { $w = @(Import-Csv $fVV); if ($w.Count) { "Ventanas sin ninguna senal (Zalo: 'sin good entry no se juega'): {0} de {1}" -f @($w | Where-Object { [int]$_.senales -eq 0 }).Count, $w.Count } }
