@@ -455,6 +455,33 @@ function Compresion-Revisar {
     }
     $out
 }
+# SUBIDON EN EL PISO (7/12, practica de Zalo 10:30-10:45: Up cayo de 68 a ~29 con BTC $22 bajo el objetivo; entro Up a 32
+# cuando salio una vela verde fuerte en el piso y vendio a 90). Es ROCKET + DIP al reves: primero el dip, despues el subidon.
+# Vela recien cerrada: rango >= 2x el normal (mediana de 60), cierra en el 40% de arriba, su minimo es el piso de las ultimas 5
+# y el cierre esta a $30 o menos del objetivo -> Up. Down al reves. Se anota si ese lado cuesta 10-35c. Zona = el piso de la vela:
+# si el spot lo rompe (0.05%) se anota el bid (sombra_subidon_zona.csv) para comparar con 70/75/90 y aguantar.
+$script:subVista = 0
+function Subidon-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 66 -or $script:strike -le 0 -or -not $script:m) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:subVista) { return @() }
+    $script:subVista = $tv
+    $b = $v[-2]; $L = [double]$b[1]; $H = [double]$b[2]; $O = [double]$b[3]; $C = [double]$b[4]; $rg = $H - $L
+    if ($rg -le 0 -or $C -eq $O) { return @() }
+    $rr = [double[]]@(for ($j = $v.Count - 62; $j -lt $v.Count - 2; $j++) { [double]$v[$j][2] - [double]$v[$j][1] }); [array]::Sort($rr); $md = $rr[30]
+    if ($md -le 0 -or $rg -lt 2 * $md) { return @() }
+    $K = $script:strike; $cAj = $C * (1 + $script:desf); if ([Math]::Abs($cAj - $K) -gt 30) { return @() }
+    $prev = @($v[($v.Count - 6)..($v.Count - 3)])
+    if ($C -gt $O) {
+        if (($C - $L) / $rg -lt 0.6 -or $L -gt (($prev | ForEach-Object { [double]$_[1] } | Measure-Object -Minimum).Minimum)) { return @() }
+        $lado = 'Up'; $zona = $L
+    } else {
+        if (($H - $C) / $rg -lt 0.6 -or $H -lt (($prev | ForEach-Object { [double]$_[2] } | Measure-Object -Maximum).Maximum)) { return @() }
+        $lado = 'Down'; $zona = $H
+    }
+    [pscustomobject]@{ S = 'SUBIDON EN EL PISO'; Lado = $lado; Min = 10; Max = 35; Zona = $zona
+        Det = "vela {0} de `${1} ({2}x) en el {3} {4}; cierre a `${5} del objetivo" -f $(if ($lado -eq 'Up') { 'verde' } else { 'roja' }), (F $rg '0'), (F ($rg / $md) '0.0'), $(if ($lado -eq 'Up') { 'piso' } else { 'techo' }), (F $zona '0'), (F ($cAj - $K) '0') }
+}
+$fSZ = Join-Path $reg 'sombra_subidon_zona.csv'
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -463,16 +490,18 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     foreach ($e in $script:sv.ToArray()) {
         if ($todas -or $e.Tk -ne $lb.Tk) {
             Anotar $fSV 'clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s' @($e.Clave, $e.Tk, $e.S, $e.Lado, ($e.Det -replace ',', ';'), (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.J '0.0'), (F $e.Max '0.0'), $(if ($e.F75) { F $e.F75 '0.0' } else { '' }), $(if ($e.F75) { F $e.F75s '0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Ct '0.0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Cts '0' } else { '' }))
+            if ($null -ne $e.Zr) { Anotar $fSZ 'clave,zona_c,zona_s' @($e.Clave, (F $e.Zr '0.0'), (F $e.Zrs '0')) }
             $script:sv.Remove($e) | Out-Null; continue
         }
         $bid = if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
         if ($bid -gt $e.Max) { $e.Max = $bid }
         if ($bid -ge 75 -and -not $e.F75) { $e.F75 = $bid; $e.F75s = ((Get-Date) - $e.T).TotalSeconds }
+        if ($e.Zona -and $null -eq $e.Zr -and $bid -gt 0 -and $(if ($e.Lado -eq 'Up') { $script:spot -lt $e.Zona * (1 - 0.0005) } else { $script:spot -gt $e.Zona * (1 + 0.0005) })) { $e.Zr = $bid; $e.Zrs = ((Get-Date) - $e.T).TotalSeconds }
     }
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar)
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
     $bg = $script:bang
     if ($bg -and (((Get-Date) - $bg.T).TotalMinutes -gt 20 -or $(if ($bg.Dir -eq 1) { $script:spot -gt $bg.Ext * 1.0005 } else { $script:spot -lt $bg.Ext * 0.9995 }))) { $script:bang = $null; $bg = $null }
@@ -496,7 +525,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         if ($s.ConJusto -and $justoUp -ge 0 -and $(if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp }) -lt $ask) { continue }
         if ($segR -lt 180 -or $ask -lt $aMin -or $ask -gt $aMax) { continue }
         $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
-            J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0 })
+            J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0; Zona = $s.Zona; Zr = $null; Zrs = 0.0 })
     }
 }
 $script:ssVela = @{}
