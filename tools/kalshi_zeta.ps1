@@ -102,7 +102,7 @@ $fV = Join-Path $reg 'sombra_velas.csv'
 if (Test-Path $fV) {
     $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
     $filas = @(Get-Content $fV -Encoding UTF8 | Select-Object -Skip 1 | Where-Object { $_ } | ForEach-Object { $x = $_.Split(','); if ($x.Count -gt 13) { $x = @($x[0..3]) + @(($x[4..($x.Count - 9)] -join ';')) + @($x[($x.Count - 8)..($x.Count - 1)]) }; $x -join ',' })   # 7/12: filas viejas con coma en el detalle
-    $vv = @($filas | ConvertFrom-Csv -Header clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s | Where-Object { $_.senal -ne 'PRUEBA' -and ($_.senal -like 'COMPRESION*' -or [double]::Parse($_.ask_c, $inv) -le 60) -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+    $vv = @($filas | ConvertFrom-Csv -Header clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s | Where-Object { $_.senal -ne 'PRUEBA' -and ($_.senal -like 'COMPRESION*' -or $_.senal -eq 'ROCKET + DIP (en el dip)' -or [double]::Parse($_.ask_c, $inv) -le 60) -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $r = Resultado $_.ticker; if (-not $r) { return }
         $P = & $D $_.ask_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }; $comE = & $Cc $P
         $agu = $fin - $P - $comE
@@ -125,4 +125,27 @@ if (Test-Path $fV) {
     }
     $fVV = Join-Path $reg 'sombra_velas_ventanas.csv'
     if (Test-Path $fVV) { $w = @(Import-Csv $fVV); if ($w.Count) { "Ventanas sin ninguna senal (Zalo: 'sin good entry no se juega'): {0} de {1}" -f @($w | Where-Object { [int]$_.senales -eq 0 }).Count, $w.Count } }
+}
+
+# FAVORITO EN SOMBRA (7/12, caso de JAR 7:21): DIP FAVORITO (el lado ganador se abarata respecto de su maximo de 2 min) y
+# ADELANTO FAVORITO (libro 5c+ abajo del valor justo). Por contrato, con comisiones: aguantar, vender a entrada + 10c,
+# vender a 90c, o vender apenas el bid paga lo mismo que aguantar (lo que hizo JAR). Si la salida no llego, aguanta.
+$fF = Join-Path $reg 'sombra_favorito.csv'
+if (Test-Path $fF) {
+    $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
+    $ff = @(Import-Csv $fF | Where-Object { [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $r = Resultado $_.ticker; if (-not $r) { return }
+        $P = & $D $_.ask_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }; $comE = & $Cc $P; $agu = $fin - $P - $comE
+        $sal = { param($c) if ($c) { $b = & $D $c; $b - $P - $comE - (& $Cc $b) } else { $agu } }
+        [pscustomobject]@{ S = $_.senal; P = $P; Gana = ($fin -eq 100); Agu = $agu; G10 = (& $sal $_.g10_c); B90 = (& $sal $_.b90_c); BJ = (& $sal $_.bj_c) }
+    })
+    if ($ff.Count) {
+        ""; "=== FAVORITO EN SOMBRA (caso JAR 7:21): {0} entradas del lado favorito (c por contrato, con comisiones) ===" -f $ff.Count
+        $avg = { param($z, $k) (($z | Measure-Object $k -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' }
+        foreach ($g in ($ff | Group-Object S | Sort-Object Name)) {
+            $x = @($g.Group)
+            "{0,-18} n={1,3} | ask prom {2,3}c | gana al cierre {3,3}% | aguantar {4,7} | entrada+10 {5,7} | a 90c {6,7} | cuando el bid paga lo justo {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'G10'), (& $avg $x 'B90'), (& $avg $x 'BJ')
+        }
+        $faltan = @($ff | Group-Object S | Where-Object { $_.Count -lt 100 }); if ($faltan.Count) { "(veredicto con 100: " + (($faltan | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + ")" }
+    }
 }
