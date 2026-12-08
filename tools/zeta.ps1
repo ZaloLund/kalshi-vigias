@@ -339,6 +339,50 @@ function Bang-Revisar {
     }
     @()
 }
+# ROCKET + DIP CHICO = SIGUE (7/12, caso de Zalo 6:30 pm; lo contrario de AGOTAMIENTO). ROCKET = vela de 1 min de 3x+ el rango
+# normal que cierra en el 25% de su punta (sin rechazo). DIP SANO = 1 a 3 velas contrarias que devuelven 50% o menos del rocket,
+# con menos volumen que el rocket, alguna con mecha de 30%+ a favor del rocket, sin pasar la punta (tolerancia 0.02%).
+#   'ROCKET + DIP'             : la vela siguiente vuelve a favor del rocket -> entrada del lado del rocket.
+#   'ROCKET + DIP (en el dip)' : al cerrar la 1a vela del dip, si el lado del rocket cuesta 40-60c -> entrada ahi mismo.
+# Si el rocket tiene mecha larga en la punta o el dip devuelve mas de la mitad, NO es esto (es agotamiento).
+$script:rocketVista = 0; $script:rocketHecho = @{}
+function Rocket-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 70) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:rocketVista) { return @() }
+    $script:rocketVista = $tv
+    $N = $v.Count - 1; $ib = $N - 1   # b = recien cerrada
+    $c = { param($i, $k) [double]$v[$i][$k] }   # 1 low, 2 high, 3 open, 4 close, 5 vol
+    $out = @()
+    foreach ($r in ($ib - 4)..($ib - 1)) {
+        $key = [long]$v[$r][0]
+        $rH = & $c $r 2; $rL = & $c $r 1; $rO = & $c $r 3; $rC = & $c $r 4; $rV = & $c $r 5; $rg = $rH - $rL; if ($rg -le 0 -or $rC -eq $rO) { continue }
+        $w = [double[]]@(for ($j = $r - 60; $j -lt $r; $j++) { (& $c $j 2) - (& $c $j 1) }); [array]::Sort($w); if ($rg -lt 3 * $w[30]) { continue }
+        $dd = if ($rC -gt $rO) { 1 } else { -1 }
+        if ($(if ($dd -eq 1) { ($rC - $rL) / $rg } else { ($rH - $rC) / $rg }) -lt 0.75) { continue }   # cierra en la punta
+        $finDip = if ($r + 1 -eq $ib) { $ib } else { $ib - 1 }   # si b es la 1a del dip: variante en el dip; si no, b confirma
+        $ok = $true; $mechaOk = $false; $ext = if ($dd -eq 1) { [double]::MaxValue } else { 0.0 }
+        for ($j = $r + 1; $j -le $finDip; $j++) {
+            $o = & $c $j 3; $cl = & $c $j 4; $hh = & $c $j 2; $ll = & $c $j 1; $rj = $hh - $ll
+            if (($dd -eq 1 -and $cl -ge $o) -or ($dd -eq -1 -and $cl -le $o)) { $ok = $false; break }
+            if ((& $c $j 5) -ge $rV) { $ok = $false; break }
+            if (($dd -eq 1 -and $hh -gt $rH * 1.0002) -or ($dd -eq -1 -and $ll -lt $rL * 0.9998)) { $ok = $false; break }
+            if ($rj -gt 0 -and $(if ($dd -eq 1) { ([Math]::Min($o, $cl) - $ll) / $rj } else { ($hh - [Math]::Max($o, $cl)) / $rj }) -ge 0.3) { $mechaOk = $true }
+            $ext = if ($dd -eq 1) { [Math]::Min($ext, $ll) } else { [Math]::Max($ext, $hh) }
+        }
+        if (-not $ok -or ($finDip - $r) -gt 3) { continue }
+        $dev = if ($dd -eq 1) { ($rH - $ext) / $rg } else { ($ext - $rL) / $rg }
+        if ($dev -gt 0.5 -or -not $mechaOk) { continue }
+        $lado = if ($dd -eq 1) { 'Up' } else { 'Down' }
+        $det = "rocket {0} de `${1} ({2}x)  dip de {3} velas devolvio {4}%" -f $(if ($dd -eq 1) { 'verde' } else { 'roja' }), (F $rg '0'), (F ($rg / $w[30]) '0.0'), ($finDip - $r), (F ($dev * 100) '0')
+        if ($finDip -eq $ib) {
+            if (-not $script:rocketHecho.ContainsKey("$key|dip")) { $script:rocketHecho["$key|dip"] = 1; $out += [pscustomobject]@{ S = 'ROCKET + DIP (en el dip)'; Lado = $lado; Det = $det; Min = 40; Max = 60 } }
+        } else {
+            $bO = & $c $ib 3; $bC = & $c $ib 4
+            if ((($dd -eq 1 -and $bC -gt $bO) -or ($dd -eq -1 -and $bC -lt $bO)) -and -not $script:rocketHecho.ContainsKey("$key|sigue")) { $script:rocketHecho["$key|sigue"] = 1; $out += [pscustomobject]@{ S = 'ROCKET + DIP'; Lado = $lado; Det = $det } }
+        }
+    }
+    $out
+}
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -356,13 +400,13 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar)
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
     $bg = $script:bang
     if ($bg -and (((Get-Date) - $bg.T).TotalMinutes -gt 20 -or $(if ($bg.Dir -eq 1) { $script:spot -gt $bg.Ext * 1.0005 } else { $script:spot -lt $bg.Ext * 0.9995 }))) { $script:bang = $null; $bg = $null }
     if ($bg -and -not $bg.Tks.ContainsKey($lb.Tk) -and $script:strike -gt 0) {
         $ask = if ($bg.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
-        if ($segR -ge 180 -and $ask -ge 20 -and $ask -le 80) {
+        if ($segR -ge 180 -and $ask -ge 20 -and $ask -le 60) {
             $bg.Tks[$lb.Tk] = 1; $cerca = [Math]::Abs($script:strike - $bg.Ext) -le 0.4 * $bg.Mov
             $sen += [pscustomobject]@{ S = $(if ($cerca) { 'AGOTAMIENTO BANG' } else { 'AGOTAMIENTO BANG (obj lejos)' }); Lado = $bg.Lado; Det = "bang de {0} a {1} (`${2}, {3}x), objetivo {4}" -f $(if ($bg.Dir -eq 1) { 'subida' } else { 'bajada' }), (F $bg.Ext '0'), (F $bg.Mov '0'), (F $bg.K '0.0'), (F $script:strike '0') }
         }
@@ -375,7 +419,8 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         foreach ($e in $script:sv) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and $null -eq $e.Ct) { $e.Ct = $(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }); $e.Cts = ((Get-Date) - $e.T).TotalSeconds } }
         foreach ($e in $script:ss) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and -not $script:ssVela.ContainsKey($e.Clave)) { $script:ssVela[$e.Clave] = @($(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }), ((Get-Date) - $e.T).TotalSeconds) } }
         $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
-        if ($segR -lt 180 -or $ask -lt 20 -or $ask -gt 80) { continue }
+        $aMin = if ($s.Min) { $s.Min } else { 20 }; $aMax = if ($s.Max) { $s.Max } else { 60 }   # 7/12 7:10 pm: velas estilo JAK no compran arriba de 60c (antes 80)
+        if ($segR -lt 180 -or $ask -lt $aMin -or $ask -gt $aMax) { continue }
         $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
             J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0 })
     }
@@ -423,7 +468,10 @@ while ((Get-Date) -lt $fin) {
                 $rompe = if ($p.ZArriba) { ($p.Zona - $script:spot) / $p.Zona -ge 0.0005 } else { ($script:spot - $p.Zona) / $p.Zona -ge 0.0005 }
                 if ($rompe) { $mot = 'stop: el spot rompio la zona' }
             }
-            if (-not $mot -and $bid -ge 70 -and $neto -ge $justo - 3) { $mot = 'toma: bid 70+ y aguantar no vale mas' }
+            # 7/12 7:10 pm (OK de Zalo via Z cerebro): la toma exige bid >= max(70c, entrada + 15c); con 2 min o menos, entrada + 10c.
+            # Antes vendia a 70c algo comprado a 69c (-$0.27 con comision).
+            $minToma = [Math]::Max(70.0, $p.P + $(if ($segR -le 120) { 10 } else { 15 }))
+            if (-not $mot -and $bid -ge $minToma -and $neto -ge $justo - 3) { $mot = 'toma: bid 70+ y 15c+ sobre la entrada (10c+ al final)' }
             if (-not $mot -and $bid -gt 0 -and $neto -ge $justo + 3) { $mot = 'el bid paga mas que aguantar' }
             if (-not $mot -and $segR -le 120 -and $bid -ge 50 -and $bid -lt 70 -and $neto -ge $justo - 1) { $mot = 'ultimos 2 min, tierra de nadie' }
             if ($mot) { Cerrar $bid $mot $true }
