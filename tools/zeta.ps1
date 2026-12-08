@@ -502,6 +502,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
     $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar)
+    $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
     $bg = $script:bang
     if ($bg -and (((Get-Date) - $bg.T).TotalMinutes -gt 20 -or $(if ($bg.Dir -eq 1) { $script:spot -gt $bg.Ext * 1.0005 } else { $script:spot -lt $bg.Ext * 0.9995 }))) { $script:bang = $null; $bg = $null }
@@ -583,6 +584,57 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     }
 }
 
+# ESTILO ZALO (7/12, practica de Zalo 10:30-11:30 pm: 6 ganadas de +16 a +58c y ~3 cortadas chicas). Estrategia completa,
+# solo en sombra (Zeta en vivo no cambia hasta el veredicto con 100). Una compra de mentira a la vez, tamano light (1/8 de la banca):
+#   Entrada : SUBIDON EN EL PISO (lado a 10-60c) o un SALTO a favor = vela de 1 min recien cerrada con rango >= 2x el normal y
+#             cierre en el 40% de su punta, con ese lado a 20-60c (incluye el 50/50 a ~50c con el chart a favor). 2+ min restantes.
+#   Cash    : en el primer salto, bid >= max(75c, entrada + 15c).
+#   Corte   : bid 13c o mas abajo de la entrada, o vela fuerte en contra (mismo criterio que el salto, al reves).
+#   Flip    : despues de cortar puede entrar al otro lado en la misma ventana si aparece la senal (si la vela en contra sirve
+#             de salto, entra en el acto). Hasta 4 entradas por ventana. Sin salida -> aguanta al cierre.
+# Registro: registros/estilo_zalo.csv (una fila por compra, con la salida y el motivo; el reporte cobra comisiones).
+$script:ez = $null; $script:ezUlt = $null; $script:senTick = @(); $script:ezN = @{}; $script:ezVista = 0; $fEZ = Join-Path $reg 'estilo_zalo.csv'
+function EZ-Anotar($p, $sal, [string]$mot) {
+    Anotar $fEZ 'clave,ticker,lado,tipo,n_ventana,ask_c,min_rest,salida_c,motivo,seg' @($p.Clave, $p.Tk, $p.Lado, $p.Tipo, $p.N, (F $p.P '0.0'), (F $p.Mr '0.0'), $(if ($null -ne $sal) { F $sal '0.0' } else { '' }), $mot, (F (((Get-Date) - $p.T).TotalSeconds) '0'))
+}
+function Estilo-Zalo([double]$segR, [bool]$todas) {
+    $lb = $script:libro; $p = $script:ez
+    if ($p -and ($todas -or $p.Tk -ne $lb.Tk)) { EZ-Anotar $p $null 'aguanta al cierre'; $script:ez = $null; $p = $null }
+    if ($todas) { return }
+    # vela fuerte recien cerrada (una vez por vela): +1 verde, -1 roja, 0 nada
+    $fz = 0; $v = $script:velas1
+    if ($v.Count -ge 64 -and [long]$v[-2][0] -gt $script:ezVista) {
+        $script:ezVista = [long]$v[-2][0]
+        $b = $v[-2]; $L = [double]$b[1]; $H = [double]$b[2]; $O = [double]$b[3]; $C = [double]$b[4]; $rg = $H - $L
+        $rr = [double[]]@(for ($j = $v.Count - 62; $j -lt $v.Count - 2; $j++) { [double]$v[$j][2] - [double]$v[$j][1] }); [array]::Sort($rr)
+        if ($rg -gt 0 -and $rr[30] -gt 0 -and $rg -ge 2 * $rr[30]) { if ($C -gt $O -and ($C - $L) / $rg -ge 0.6) { $fz = 1 } elseif ($C -lt $O -and ($H - $C) / $rg -ge 0.6) { $fz = -1 } }
+    }
+    $sub = @($script:senTick | Where-Object { $_.S -eq 'SUBIDON EN EL PISO' }); $script:senTick = @()
+    if ($p) {
+        $bid = if ($p.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
+        $contra = ($p.Lado -eq 'Up' -and $fz -eq -1) -or ($p.Lado -eq 'Down' -and $fz -eq 1)
+        $mot = if ($bid -gt 0 -and $bid -ge [Math]::Max(75, $p.P + 15)) { 'cash en el salto' } elseif ($bid -gt 0 -and $bid -le $p.P - 13) { 'corte: bid 13c abajo' } elseif ($contra -and $bid -gt 0) { 'corte: vela fuerte en contra' } else { $null }
+        if (-not $mot) { return }
+        Write-Output "  [zeta] estilo Zalo (sombra): vende $($p.Lado) a $(F $bid '0')c ($mot), habia entrado a $(F $p.P '0')c"
+        EZ-Anotar $p $bid $mot; $script:ez = $null
+    }
+    if ($segR -lt 120) { return }
+    $n = if ($script:ezN.ContainsKey($lb.Tk)) { $script:ezN[$lb.Tk] } else { 0 }; if ($n -ge 4) { return }
+    $cand = @()
+    foreach ($s in $sub) { $cand += , @($s.Lado, 'subidon', 10, 60) }
+    if ($fz -ne 0) { $cand += , @($(if ($fz -eq 1) { 'Up' } else { 'Down' }), 'salto', 20, 60) }
+    foreach ($c in $cand) {
+        $ask = if ($c[0] -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+        if ($ask -lt $c[2] -or $ask -gt $c[3]) { continue }
+        $n++; $script:ezN[$lb.Tk] = $n
+        $tipo = if ($n -gt 1 -and $script:ezUlt -and $script:ezUlt.Tk -eq $lb.Tk -and $script:ezUlt.Lado -ne $c[0]) { "$($c[1]) (flip)" } else { $c[1] }
+        $script:ez = [pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($c[0])"; Tk = $lb.Tk; Lado = $c[0]; Tipo = $tipo; N = $n; P = $ask; Mr = $segR / 60; T = Get-Date }
+        $script:ezUlt = $script:ez
+        Write-Output "  [zeta] estilo Zalo (sombra): compra $($c[0]) a $(F $ask '0')c ($tipo, entrada $n de la ventana)"
+        break
+    }
+}
+
 # --- vuelta principal ---
 $fin = (Get-Date).AddMinutes($Minutos)
 Write-Output "Zeta prendida $(Get-Date -Format 'HH:mm') por $Minutos min, banca `$$(F $script:banca)$(if ($script:pos) { ", compra abierta $($script:pos.Tk)" })"
@@ -605,6 +657,7 @@ while ((Get-Date) -lt $fin) {
         Salidas-Sombra $segR $false
         Velas-Sombra $segR $fUp $false
         Favorito-Sombra $segR $fUp $false
+        Estilo-Zalo $segR $false
         Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca,justo_modelo_up,sesgo' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca), (F $fRaw '0.0'), $(if ($null -ne $script:sesgo) { F $script:sesgo '0.0' } else { '' }))
         $fresco = ((Get-Date) - $lb.T).TotalSeconds -le 5
 
@@ -681,5 +734,5 @@ while ((Get-Date) -lt $fin) {
     $espera = $Segundos - ((Get-Date) - $t0).TotalSeconds
     if ($espera -gt 0) { Start-Sleep -Milliseconds ([int]($espera * 1000)) }
 }
-Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true; Velas-Sombra 0 -1 $true; Favorito-Sombra 0 -1 $true
+Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true; Velas-Sombra 0 -1 $true; Favorito-Sombra 0 -1 $true; Estilo-Zalo 0 $true
 Write-Output "Zeta apagada $(Get-Date -Format 'HH:mm'), banca `$$(F $script:banca)"

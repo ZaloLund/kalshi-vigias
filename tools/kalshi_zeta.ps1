@@ -169,3 +169,28 @@ if (Test-Path $fF) {
         $faltan = @($ff | Group-Object S | Where-Object { $_.Count -lt 100 }); if ($faltan.Count) { "(veredicto con 100: " + (($faltan | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + ")" }
     }
 }
+
+# ESTILO ZALO EN SOMBRA (7/12, practica de Zalo 10:30-11:30 pm): entra en el subidon o en un salto a favor, cobra en el primer
+# salto (75c+ y entrada+15), corta rapido (13c abajo o vela fuerte en contra) y puede dar vuelta al otro lado en la misma ventana.
+# Tamano light = 1/8 de la banca de Zeta. Por compra, con comisiones de entrada y de salida. Veredicto con 100.
+$fEZ = Join-Path $reg 'estilo_zalo.csv'
+if (Test-Path $fEZ) {
+    $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
+    $ez = @(Import-Csv $fEZ | Where-Object { [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $P = & $D $_.ask_c; $comE = & $Cc $P
+        if ($_.salida_c) { $b = & $D $_.salida_c; $c = $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) }
+        else { $r = Resultado $_.ticker; if (-not $r) { return }; $c = $(if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }) - $P - $comE }
+        $n = [Math]::Floor($banca / 8 / ($P / 100))
+        [pscustomobject]@{ Tipo = $_.tipo; Motivo = $_.motivo; C = $c; Usd = $n * $c / 100 }
+    })
+    if ($ez.Count) {
+        $g = @($ez | Where-Object { $_.C -gt 0 }); $p = @($ez | Where-Object { $_.C -le 0 })
+        $pr = { param($z) if ($z.Count) { (($z | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' } else { '-' } }
+        ""; "=== ESTILO ZALO EN SOMBRA (subidon/salto + cash rapido + corte + flip, light 1/8 = `${0}) ===" -f ($banca / 8).ToString('0.00', $inv)
+        "{0} compras | ganadas {1} ({2}%) | cortadas o perdidas {3} | promedio ganado {4} vs perdido {5} | neto {6} por compra, {7} en total" -f $ez.Count, $g.Count, [Math]::Round($g.Count / $ez.Count * 100), $p.Count, (& $pr $g), (& $pr $p), (& $pr $ez), (& $pl (($ez | Measure-Object Usd -Sum).Sum))
+        foreach ($k in 'Tipo', 'Motivo') {
+            foreach ($gr in ($ez | Group-Object $k | Sort-Object Name)) { $x = @($gr.Group); "  {0,-28} n={1,3} | ganadas {2,3}% | promedio {3,7} | neto {4}" -f $gr.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.C -gt 0 }).Count / $x.Count * 100), (& $pr $x), (& $pl (($x | Measure-Object Usd -Sum).Sum)) }
+        }
+        if ($ez.Count -lt 100) { "(veredicto con 100: van $($ez.Count))" }
+    }
+}
