@@ -1,2 +1,3 @@
 ﻿clave,ticker,lado,tipo,n_ventana,ask_c,min_rest,salida_c,motivo,seg
 2026-12-08 03:19:32|KXBTC15M-26DEC080630-30|Down,KXBTC15M-26DEC080630-30,Down,salto,1,32.0,10.5,19.0,corte: bid 13c abajo,151
+2026-12-08 04:24:39|KXBTC15M-26DEC080730-30|Down,KXBTC15M-26DEC080730-30,Down,salto,1,55.0,5.3,75.0,cash en el salto,22
