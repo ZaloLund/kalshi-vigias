@@ -59,8 +59,12 @@ $fS = Join-Path $reg 'sombra_salidas.csv'
 if (Test-Path $fS) {
     $formas = [ordered]@{ 'aguantar' = @(); 'fijo 75' = @('f75'); 'stop 30' = @('s30'); 'stop 25' = @('s25'); 'zona rota' = @('zona'); 'trailing 65/-10' = @('trail')
         '75 + stop 30' = @('f75', 's30'); '75 + zona rota' = @('f75', 'zona'); '75 + trailing' = @('f75', 'trail'); 'trailing + zona rota' = @('trail', 'zona') }
+    # 7/12: + salida cuando aparece una senal de vela contraria (sombra_salidas_vela.csv)
+    $ssv = @{}; $fSSV = Join-Path $reg 'sombra_salidas_vela.csv'; if (Test-Path $fSSV) { foreach ($x in (Import-Csv $fSSV)) { $ssv[$x.clave] = $x } }
+    $formas['vela contraria'] = @('vela'); $formas['75 + vela contraria'] = @('f75', 'vela')
     $ss = @(Import-Csv $fS | Where-Object { [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $r = Resultado $_.ticker; if (-not $r) { return }
+        $x = $ssv[$_.clave]; $_ | Add-Member vela_c $(if ($x) { $x.contra_c } else { '' }) -Force; $_ | Add-Member vela_s $(if ($x) { $x.contra_s } else { '' }) -Force
         $P = & $D $_.entrada_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }
         $q = $P / 100; $comE = [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9)   # centavos, 1 contrato
         $o = [ordered]@{ Hora = $_.clave.Split('|')[0] }
@@ -79,4 +83,31 @@ if (Test-Path $fS) {
         }
         if ($ss.Count -lt 100) { "(faltan $(100 - $ss.Count) entradas para un veredicto)" }
     }
+}
+
+# SENALES DE VELAS EN SOMBRA (7/12, las que practico Zalo): volumen que se cansa, rechazo con mecha, vela de indecision.
+# Cada senal = entrada de mentira al ask real del lado que marca. Por contrato, con comisiones: aguantar al cierre, vender fijo
+# a 75c, o vender cuando aparece una senal contraria (si no aparece, aguanta). Veredicto con 100 entradas por senal.
+$fV = Join-Path $reg 'sombra_velas.csv'
+if (Test-Path $fV) {
+    $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
+    $vv = @(Import-Csv $fV | Where-Object { $_.senal -ne 'PRUEBA' -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $r = Resultado $_.ticker; if (-not $r) { return }
+        $P = & $D $_.ask_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }; $comE = & $Cc $P
+        $agu = $fin - $P - $comE
+        $f75 = if ($_.f75_c) { $b = & $D $_.f75_c; $b - $P - $comE - (& $Cc $b) } else { $agu }
+        $con = if ($_.contra_c) { $b = & $D $_.contra_c; $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) } else { $agu }
+        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
+    })
+    if ($vv.Count) {
+        ""; "=== SENALES DE VELAS EN SOMBRA (Zalo): {0} entradas al libro real (c por contrato, con comisiones) ===" -f $vv.Count
+        $avg = { param($z, $k) (($z | Measure-Object $k -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' }
+        foreach ($g in ($vv | Group-Object S | Sort-Object Name)) {
+            $x = @($g.Group)
+            "{0,-16} n={1,3} | ask prom {2,4}c | gana al cierre {3,3}% | llega a 75c {4,3}% | aguantar {5,7} | fijo 75 {6,7} | vende con vela contraria {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con')
+        }
+        $faltan = @($vv | Group-Object S | Where-Object { $_.Count -lt 100 }); if ($faltan.Count) { "(veredicto con 100 por senal: " + (($faltan | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + ")" }
+    }
+    $fVV = Join-Path $reg 'sombra_velas_ventanas.csv'
+    if (Test-Path $fVV) { $w = @(Import-Csv $fVV); if ($w.Count) { "Ventanas sin ninguna senal (Zalo: «sin good entry no se juega»): {0} de {1}" -f @($w | Where-Object { [int]$_.senales -eq 0 }).Count, $w.Count } }
 }

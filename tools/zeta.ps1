@@ -140,7 +140,7 @@ function Spot { [double]::Parse((Invoke-RestMethod 'https://api.exchange.coinbas
 # --- volatilidad, velas de 1 min y zonas ---
 $script:sd1 = 0.05; $script:velas1 = @(); $script:velasT = [datetime]::MinValue; $script:zonas = @(); $script:zonasT = [datetime]::MinValue
 function Velas {
-    if (((Get-Date) - $script:velasT).TotalSeconds -ge 30) {
+    if (((Get-Date) - $script:velasT).TotalSeconds -ge 10) {   # 7/12: cada 10 s (antes 30) para ver enseguida la vela que cierra
         $script:velasT = Get-Date
         try {
             $raw = Invoke-RestMethod 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60' -Headers $h -TimeoutSec 5
@@ -266,6 +266,77 @@ function Salidas-Sombra([double]$segR, [bool]$todas) {
     }
 }
 
+# SENALES DE VELAS EN SOMBRA (7/12, las que Zalo practico en vivo, via Z cerebro). No compran: cada senal abre una entrada de
+# mentira al ask real del lado que marca (ask 20-80c, 3+ min al cierre) y se sigue con el bid real hasta el cierre.
+# Se miran las velas de 1 min de Coinbase YA CERRADAS (la ultima = la que acaba de cerrar):
+#   VOLUMEN CANSADO: 3 velas seguidas del mismo color con el volumen bajando -> se agota: entrada al OTRO lado (el giro).
+#   RECHAZO MECHA:   una vela llega a una zona (15 min/1 h) o al techo/piso de las 15 anteriores, deja una mecha de 2x el cuerpo
+#                    y 50%+ del rango hacia ese lado, y la siguiente cierra en contra -> entrada al otro lado.
+#   INDECISION:      cuerpo de 30% o menos del rango, mechas de 25%+ para los dos lados (rango 3/4 de lo normal o mas); la siguiente
+#                    cierra afuera de ese rango -> entrada hacia donde rompio.
+# Salida: tambien se anota cuando aparece una senal CONTRARIA (para las entradas de velas y para las de SALIDAS EN SOMBRA).
+# Regla de Zalo: «si no hay good entry, ese mercado no se juega» -> el resumen cuenta ventanas sin ninguna senal.
+# Registros: registros/sombra_velas.csv (una fila por entrada) y sombra_salidas_vela.csv (salida por senal contraria).
+$script:velaVista = 0; $script:sv = New-Object System.Collections.Generic.List[object]
+$fSV = Join-Path $reg 'sombra_velas.csv'; $fSSV = Join-Path $reg 'sombra_salidas_vela.csv'; $fVV = Join-Path $reg 'sombra_velas_ventanas.csv'
+$script:vvTk = $null; $script:vvN = 0
+function Senales-Velas {
+    $v = $script:velas1; if ($v.Count -lt 25) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:velaVista) { return @() }
+    $script:velaVista = $tv
+    $c = @(for ($i = $v.Count - 21; $i -le $v.Count - 2; $i++) { [pscustomobject]@{ L = [double]$v[$i][1]; H = [double]$v[$i][2]; O = [double]$v[$i][3]; C = [double]$v[$i][4]; V = [double]$v[$i][5] } })
+    $out = @(); $a = $c[-2]; $b = $c[-1]
+    $t3 = @($c[-3], $c[-2], $c[-1])
+    $vb = $t3[0].V -gt $t3[1].V -and $t3[1].V -gt $t3[2].V
+    if ($vb -and @($t3 | Where-Object { $_.C -gt $_.O }).Count -eq 3) { $out += [pscustomobject]@{ S = 'VOLUMEN CANSADO'; Lado = 'Down'; Det = '3 verdes con volumen bajando' } }
+    if ($vb -and @($t3 | Where-Object { $_.C -lt $_.O }).Count -eq 3) { $out += [pscustomobject]@{ S = 'VOLUMEN CANSADO'; Lado = 'Up'; Det = '3 rojas con volumen bajando' } }
+    $rA = $a.H - $a.L
+    if ($rA -gt 0) {
+        $cuerpo = [Math]::Abs($a.C - $a.O); $mS = $a.H - [Math]::Max($a.O, $a.C); $mI = [Math]::Min($a.O, $a.C) - $a.L
+        $ant = @($c[0..($c.Count - 3)] | Select-Object -Last 15)
+        $techo = $a.H -ge ($ant | Measure-Object H -Maximum).Maximum -or @($script:zonas | Where-Object { $a.H -ge $_ * (1 - 0.0003) -and [Math]::Max($a.O, $a.C) -lt $_ }).Count
+        $piso = $a.L -le ($ant | Measure-Object L -Minimum).Minimum -or @($script:zonas | Where-Object { $a.L -le $_ * (1 + 0.0003) -and [Math]::Min($a.O, $a.C) -gt $_ }).Count
+        if ($techo -and $mS -ge 2 * $cuerpo -and $mS -ge 0.5 * $rA -and $b.C -lt $b.O) { $out += [pscustomobject]@{ S = 'RECHAZO MECHA'; Lado = 'Down'; Det = "mecha arriba en $(F $a.H '0'), siguiente roja" } }
+        if ($piso -and $mI -ge 2 * $cuerpo -and $mI -ge 0.5 * $rA -and $b.C -gt $b.O) { $out += [pscustomobject]@{ S = 'RECHAZO MECHA'; Lado = 'Up'; Det = "mecha abajo en $(F $a.L '0'), siguiente verde" } }
+        $rr = @($c | ForEach-Object { $_.H - $_.L } | Sort-Object); $med = $rr[[int]($rr.Count / 2)]
+        if ($rA -ge 0.75 * $med -and $cuerpo -le 0.3 * $rA -and $mS -ge 0.25 * $rA -and $mI -ge 0.25 * $rA) {
+            if ($b.C -gt $a.H) { $out += [pscustomobject]@{ S = 'INDECISION'; Lado = 'Up'; Det = 'la siguiente cerro arriba del rango' } }
+            elseif ($b.C -lt $a.L) { $out += [pscustomobject]@{ S = 'INDECISION'; Lado = 'Down'; Det = 'la siguiente cerro abajo del rango' } }
+        }
+    }
+    $out
+}
+function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
+    $lb = $script:libro
+    # ventanas con y sin senal («si no hay good entry, no se juega»)
+    if ($script:vvTk -and ($todas -or $script:vvTk -ne $lb.Tk)) { Anotar $fVV 'ticker,senales' @($script:vvTk, $script:vvN); $script:vvTk = $null }
+    if (-not $todas -and -not $script:vvTk) { $script:vvTk = $lb.Tk; $script:vvN = 0 }
+    foreach ($e in $script:sv.ToArray()) {
+        if ($todas -or $e.Tk -ne $lb.Tk) {
+            Anotar $fSV 'clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s' @($e.Clave, $e.Tk, $e.S, $e.Lado, $e.Det, (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.J '0.0'), (F $e.Max '0.0'), $(if ($e.F75) { F $e.F75 '0.0' } else { '' }), $(if ($e.F75) { F $e.F75s '0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Ct '0.0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Cts '0' } else { '' }))
+            $script:sv.Remove($e) | Out-Null; continue
+        }
+        $bid = if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
+        if ($bid -gt $e.Max) { $e.Max = $bid }
+        if ($bid -ge 75 -and -not $e.F75) { $e.F75 = $bid; $e.F75s = ((Get-Date) - $e.T).TotalSeconds }
+    }
+    # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
+    foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
+    if ($todas) { return }
+    foreach ($s in (Senales-Velas)) {
+        $script:vvN++
+        Write-Output "  [zeta] senal de vela (sombra): $($s.S) -> $($s.Lado) ($($s.Det))"
+        # senal contraria: salida para lo que estaba del otro lado
+        foreach ($e in $script:sv) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and $null -eq $e.Ct) { $e.Ct = $(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }); $e.Cts = ((Get-Date) - $e.T).TotalSeconds } }
+        foreach ($e in $script:ss) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and -not $script:ssVela.ContainsKey($e.Clave)) { $script:ssVela[$e.Clave] = @($(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }), ((Get-Date) - $e.T).TotalSeconds) } }
+        $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+        if ($segR -lt 180 -or $ask -lt 20 -or $ask -gt 80) { continue }
+        $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
+            J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0 })
+    }
+}
+$script:ssVela = @{}
+
 # --- vuelta principal ---
 $fin = (Get-Date).AddMinutes($Minutos)
 Write-Output "Zeta prendida $(Get-Date -Format 'HH:mm') por $Minutos min, banca `$$(F $script:banca)$(if ($script:pos) { ", compra abierta $($script:pos.Tk)" })"
@@ -286,6 +357,7 @@ while ((Get-Date) -lt $fin) {
         Medir-Sesgo $lb.Tk; $fRaw = $fUp
         $fUp = if ($null -ne $script:sesgo -and $fUp -ge 0) { [Math]::Min(99.5, [Math]::Max(0.5, $fUp + $script:sesgo)) } else { $mid }
         Salidas-Sombra $segR $false
+        Velas-Sombra $segR $fUp $false
         Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca,justo_modelo_up,sesgo' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca), (F $fRaw '0.0'), $(if ($null -ne $script:sesgo) { F $script:sesgo '0.0' } else { '' }))
         $fresco = ((Get-Date) - $lb.T).TotalSeconds -le 5
 
@@ -353,5 +425,5 @@ while ((Get-Date) -lt $fin) {
     $espera = $Segundos - ((Get-Date) - $t0).TotalSeconds
     if ($espera -gt 0) { Start-Sleep -Milliseconds ([int]($espera * 1000)) }
 }
-Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true
+Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true; Velas-Sombra 0 -1 $true
 Write-Output "Zeta apagada $(Get-Date -Format 'HH:mm'), banca `$$(F $script:banca)"
