@@ -347,7 +347,7 @@ function Bang-Revisar {
 # normal que cierra en el 25% de su punta (sin rechazo). DIP SANO = 1 a 3 velas contrarias que devuelven 50% o menos del rocket,
 # con menos volumen que el rocket, alguna con mecha de 30%+ a favor del rocket, sin pasar la punta (tolerancia 0.02%).
 #   'ROCKET + DIP'             : la vela siguiente vuelve a favor del rocket -> entrada del lado del rocket.
-#   'ROCKET + DIP (en el dip)' : al cerrar la 1a vela del dip, si el lado del rocket cuesta 40-60c -> entrada ahi mismo.
+#   'ROCKET + DIP (en el dip)' : al cerrar la 1a vela del dip, si el valor justo cubre el ask (20-85c; antes 40-60c fijos) -> entrada.
 # Si el rocket tiene mecha larga en la punta o el dip devuelve mas de la mitad, NO es esto (es agotamiento).
 $script:rocketVista = 0; $script:rocketHecho = @{}
 function Rocket-Revisar {
@@ -379,7 +379,7 @@ function Rocket-Revisar {
         $lado = if ($dd -eq 1) { 'Up' } else { 'Down' }
         $det = "rocket {0} de `${1} ({2}x)  dip de {3} velas devolvio {4}%" -f $(if ($dd -eq 1) { 'verde' } else { 'roja' }), (F $rg '0'), (F ($rg / $w[30]) '0.0'), ($finDip - $r), (F ($dev * 100) '0')
         if ($finDip -eq $ib) {
-            if (-not $script:rocketHecho.ContainsKey("$key|dip")) { $script:rocketHecho["$key|dip"] = 1; $out += [pscustomobject]@{ S = 'ROCKET + DIP (en el dip)'; Lado = $lado; Det = $det; Min = 40; Max = 60 } }
+            if (-not $script:rocketHecho.ContainsKey("$key|dip")) { $script:rocketHecho["$key|dip"] = 1; $out += [pscustomobject]@{ S = 'ROCKET + DIP (en el dip)'; Lado = $lado; Det = $det; Min = 20; Max = 85; ConJusto = $true } }
         } else {
             $bO = & $c $ib 3; $bC = & $c $ib 4
             if ((($dd -eq 1 -and $bC -gt $bO) -or ($dd -eq -1 -and $bC -lt $bO)) -and -not $script:rocketHecho.ContainsKey("$key|sigue")) { $script:rocketHecho["$key|sigue"] = 1; $out += [pscustomobject]@{ S = 'ROCKET + DIP'; Lado = $lado; Det = $det } }
@@ -470,12 +470,60 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         foreach ($e in $script:ss) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and -not $script:ssVela.ContainsKey($e.Clave)) { $script:ssVela[$e.Clave] = @($(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }), ((Get-Date) - $e.T).TotalSeconds) } }
         $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
         $aMin = if ($s.Min) { $s.Min } else { 20 }; $aMax = if ($s.Max) { $s.Max } else { 60 }   # 7/12 7:04 pm: velas estilo JAK no compran arriba de 60c (antes 80)
+        # 7/12 7:40 pm (caso de JAR 7:21): el dip del rocket se mide contra el valor justo, no con 40-60c fijos
+        if ($s.ConJusto -and $justoUp -ge 0 -and $(if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp }) -lt $ask) { continue }
         if ($segR -lt 180 -or $ask -lt $aMin -or $ask -gt $aMax) { continue }
         $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
             J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0 })
     }
 }
 $script:ssVela = @{}
+
+# FAVORITO EN SOMBRA (7/12, caso de JAR 7:21 pm: «Up if it dips», spot $97 arriba del objetivo, entro a 69c y vendio a ~89c en
+# 2 min aunque Kalshi decia 90.8%). Leccion: lejos del objetivo el lado ganador casi no se abarata, asi que el «dip» se mide
+# en relacion al precio y al valor justo, no con 40-60c fijos. Solo del lado favorito (valor justo 60c+), ask 55-92c, 3+ min:
+#   DIP FAVORITO      : el ask bajo de su maximo de los ultimos 2 min por lo menos max(4c, 30% de lo que le faltaba a 100c)
+#                       y el valor justo sigue cubriendo el ask (el dip no lo justifica el spot).
+#   ADELANTO FAVORITO : el libro quedo 5c+ abajo del valor justo (lo de JAR en la practica: libro atrasado).
+# Salidas medidas: aguantar al cierre, vender a entrada + 10c, vender a 90c, y vender apenas el bid (menos comision) paga lo
+# mismo que aguantar (la regla de oro de Zeta; JAR cobro ~89c con 90.8% de chance). Registro: registros/sombra_favorito.csv.
+$script:fv = New-Object System.Collections.Generic.List[object]; $script:fvHecho = @{}; $script:fvHist = New-Object System.Collections.Generic.List[object]
+$fFV = Join-Path $reg 'sombra_favorito.csv'
+function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
+    $lb = $script:libro
+    foreach ($e in $script:fv.ToArray()) {
+        if ($todas -or $e.Tk -ne $lb.Tk) {
+            $o = { param($c, $s) if ($c) { @((F $c '0.0'), (F $s '0')) } else { @('', '') } }
+            Anotar $fFV 'clave,ticker,senal,lado,ask_c,min_rest,justo_c,max_bid_c,g10_c,g10_s,b90_c,b90_s,bj_c,bj_s' (@($e.Clave, $e.Tk, $e.S, $e.Lado, (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.J '0.0'), (F $e.Max '0.0')) + (& $o $e.G10 $e.G10s) + (& $o $e.B90 $e.B90s) + (& $o $e.BJ $e.BJs))
+            $script:fv.Remove($e) | Out-Null; continue
+        }
+        $bid = if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }; $sec = ((Get-Date) - $e.T).TotalSeconds
+        if ($bid -gt $e.Max) { $e.Max = $bid }
+        if (-not $e.G10 -and $bid -ge $e.P + 10) { $e.G10 = $bid; $e.G10s = $sec }
+        if (-not $e.B90 -and $bid -ge 90) { $e.B90 = $bid; $e.B90s = $sec }
+        if (-not $e.BJ -and $bid -gt 0 -and $justoUp -ge 0) {
+            $q = $bid / 100; $neto = $bid - [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9)
+            $j = if ($e.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp }
+            if ($neto -ge $j -and $bid -gt $e.P) { $e.BJ = $bid; $e.BJs = $sec }
+        }
+    }
+    if ($todas -or $justoUp -lt 0) { return }
+    $script:fvHist.Add([pscustomobject]@{ T = Get-Date; Tk = $lb.Tk; Up = $lb.UpAsk; Dn = $lb.DnAsk })
+    while ($script:fvHist.Count -and ((Get-Date) - $script:fvHist[0].T).TotalSeconds -gt 120) { $script:fvHist.RemoveAt(0) }
+    if ($segR -lt 180) { return }
+    foreach ($lado in 'Up', 'Down') {
+        $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }; $j = if ($lado -eq 'Up') { $justoUp } else { 100 - $justoUp }
+        if ($j -lt 60 -or $ask -lt 55 -or $ask -gt 92) { continue }
+        $mx = ($script:fvHist | Where-Object { $_.Tk -eq $lb.Tk } | ForEach-Object { if ($lado -eq 'Up') { $_.Up } else { $_.Dn } } | Measure-Object -Maximum).Maximum
+        $nuevos = @()
+        if (-not $script:fvHecho.ContainsKey("$($lb.Tk)|$lado|dip") -and $mx - $ask -ge [Math]::Max(4, 0.3 * (100 - $mx)) -and $j -ge $ask) { $script:fvHecho["$($lb.Tk)|$lado|dip"] = 1; $nuevos += 'DIP FAVORITO' }
+        if (-not $script:fvHecho.ContainsKey("$($lb.Tk)|$lado|adel") -and $j - $ask -ge 5) { $script:fvHecho["$($lb.Tk)|$lado|adel"] = 1; $nuevos += 'ADELANTO FAVORITO' }
+        foreach ($s in $nuevos) {
+            Write-Output "  [zeta] favorito (sombra): $s $lado a $(F $ask '0')c (valor justo $(F $j '0')c, maximo 2 min $(F $mx '0')c)"
+            $script:fv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$s|$lado"; Tk = $lb.Tk; S = $s; Lado = $lado; P = $ask; Mr = $segR / 60; J = $j; T = Get-Date; Max = 0.0; G10 = 0.0; G10s = 0.0; B90 = 0.0; B90s = 0.0; BJ = 0.0; BJs = 0.0 })
+        }
+    }
+}
 
 # --- vuelta principal ---
 $fin = (Get-Date).AddMinutes($Minutos)
@@ -498,6 +546,7 @@ while ((Get-Date) -lt $fin) {
         $fUp = if ($null -ne $script:sesgo -and $fUp -ge 0) { [Math]::Min(99.5, [Math]::Max(0.5, $fUp + $script:sesgo)) } else { $mid }
         Salidas-Sombra $segR $false
         Velas-Sombra $segR $fUp $false
+        Favorito-Sombra $segR $fUp $false
         Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca,justo_modelo_up,sesgo' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca), (F $fRaw '0.0'), $(if ($null -ne $script:sesgo) { F $script:sesgo '0.0' } else { '' }))
         $fresco = ((Get-Date) - $lb.T).TotalSeconds -le 5
 
@@ -571,5 +620,5 @@ while ((Get-Date) -lt $fin) {
     $espera = $Segundos - ((Get-Date) - $t0).TotalSeconds
     if ($espera -gt 0) { Start-Sleep -Milliseconds ([int]($espera * 1000)) }
 }
-Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true; Velas-Sombra 0 -1 $true
+Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true; Velas-Sombra 0 -1 $true; Favorito-Sombra 0 -1 $true
 Write-Output "Zeta apagada $(Get-Date -Format 'HH:mm'), banca `$$(F $script:banca)"
