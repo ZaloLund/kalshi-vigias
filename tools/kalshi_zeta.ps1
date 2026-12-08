@@ -44,11 +44,11 @@ if (-not $rows.Count) { "Todavia sin operaciones cerradas."; return }
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
     $x = @($g.Group); $ctr = ($x | Measure-Object N -Sum).Sum
     $sum = { param($k) $v = @($x | Where-Object { $null -ne $_.$k }); if ($v.Count) { & $pl (($v | Measure-Object $k -Sum).Sum) } else { '-' } }
-    "{0,-10} {1,3} oper. | aciertos {2,3}% | neto {3} ({4:+0.0;-0.0}c por contrato) | el bid llego a 70c: {5}%, 75c: {6}%, 80c: {7}%" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)), (($x | Measure-Object Neto -Sum).Sum / $ctr * 100), [Math]::Round(@($x | Where-Object { $_.B70 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B75 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B80 -gt 0 }).Count / $x.Count * 100)
+    "{0,-10} {1,3} oper. | aciertos {2,3}% | neto {3} ({4}c por contrato) | el bid llego a 70c: {5}%, 75c: {6}%, 80c: {7}%" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)), ((($x | Measure-Object Neto -Sum).Sum / $ctr * 100).ToString('+0.0;-0.0', $inv)), [Math]::Round(@($x | Where-Object { $_.B70 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B75 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B80 -gt 0 }).Count / $x.Count * 100)
     "           salidas en sombra (mismas compras): Zeta {0} | fijo 70c {1} | fijo 75c {2} | fijo 80c {3} | aguantar siempre {4}" -f (& $pl (($x | Measure-Object Neto -Sum).Sum)), (& $sum 'F70'), (& $sum 'F75'), (& $sum 'F80'), (& $sum 'Agu')
 }
 ""
 "Por que vendio:"
 $rows | Group-Object Motivo | Sort-Object Count -Descending | ForEach-Object { "  {0,3} x {1}: neto {2}" -f $_.Count, $_.Name, (& $pl (($_.Group | Measure-Object Neto -Sum).Sum)) }
 $fO = Join-Path $reg 'zeta_operaciones.csv'
-if (Test-Path $fO) { $cp = @(Import-Csv $fO | Where-Object accion -eq 'compra'); if ($cp.Count) { "Atraso medido de Kalshi vs spot al comprar: {0:0.0} s en promedio" -f (($cp | ForEach-Object { & $D $_.atraso_s }) | Measure-Object -Average).Average } }
+if (Test-Path $fO) { $cp = @(Import-Csv $fO | Where-Object accion -eq 'compra'); if ($cp.Count) { "Atraso medido de Kalshi vs spot al comprar: {0} s en promedio" -f ((($cp | ForEach-Object { & $D $_.atraso_s }) | Measure-Object -Average).Average).ToString('0.0', $inv) } }
