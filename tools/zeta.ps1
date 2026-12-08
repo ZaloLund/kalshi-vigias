@@ -80,9 +80,9 @@ function Cerrar([double]$salida, [string]$motivo, [bool]$vendida) {
     Anotar $fOps 'hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd' @((Ahora), $p.Tk, $p.Regla, $p.Lado, $(if ($vendida) { 'venta' } else { 'cierre' }), (F $salida '0.0'), $n, (F $comV), $motivo, (F $script:fairLado '0.0'), (F $script:spot), (F $script:atraso '0.0'), (F $script:minRest '0.0'), (F $script:banca))
     $p | Add-Member -Force Salida $salida; $p | Add-Member -Force Neto $neto; $p | Add-Member -Force Motivo $motivo; $p | Add-Member -Force BancaD $script:banca
     $script:somb.Add($p)
-    $ic = if ($neto -ge 0) { '✅' } else { '❌' }
+    $ic = if ($neto -ge 0) { [char]::ConvertFromUtf32(0x2705) } else { [char]::ConvertFromUtf32(0x274C) }   # 7/12: sin BOM el emoji literal llegaba roto
     $sg = if ($neto -ge 0) { '+' } else { '-' }
-    Celular ("{0} Zeta · {1} · {2} · {3}`${4} · banca `${5}" -f $ic, $p.Regla, $p.Lado.ToUpper(), $sg, (F ([Math]::Abs($neto))), (F $script:banca))
+    Celular ("{0} Zeta{6}{1}{6}{2}{6}{3}`${4}{6}banca `${5}" -f $ic, $p.Regla, $p.Lado.ToUpper(), $sg, (F ([Math]::Abs($neto))), (F $script:banca), " $([char]0x00B7) ")
     $script:pos = $null; Guardar-Abierta
 }
 # Sombra: despues de vender se sigue mirando el bid hasta el cierre (vender fijo a 70/75/80 = el bid de la primera vez que
@@ -306,6 +306,39 @@ function Senales-Velas {
     }
     $out
 }
+# AGOTAMIENTO DESPUES DE UN BANG (7/12, caso de Zalo 6:09 pm: BTC subio $440 en 4 min, mecha larga arriba, volumen bajando,
+# objetivo de la ventana nueva cerca del techo y BTC devolvio). BANG = movida de 5 min de 6x o mas el rango normal de 1 min
+# (mediana de las 60 anteriores; es el 2% mas grande de una semana). Despues (en 6 velas o menos) una vela en el extremo con
+# mecha de 50%+ del rango y al menos el cuerpo, y la siguiente con menos volumen y sin nuevo extremo -> lado contrario al bang
+# por 20 min (se cancela si el spot pasa el extremo). Entra una vez por ventana; «AGOTAMIENTO BANG» si el objetivo esta a 40% o
+# menos de la movida desde el extremo, si no «(obj lejos)», para comparar. Historial de 7 dias, solo spot: 44 senales, a los
+# 10 min devolvio en 52% (igual que ir contra cualquier movida de 5 min); falta ver si con el objetivo cerca paga en Kalshi.
+$script:bang = $null; $script:bangVista = 0
+function Bang-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 75) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:bangVista) { return @() }
+    $script:bangVista = $tv
+    $N = $v.Count - 1   # v[N] = vela en curso; b = v[N-1] (recien cerrada), a = v[N-2]
+    $c = { param($i, $k) [double]$v[$i][$k] }   # 1 low, 2 high, 3 open, 4 close, 5 vol
+    $ia = $N - 2; $ib = $N - 1
+    foreach ($i in ($ia - 6)..$ia) {
+        $w = [double[]]@(for ($j = $i - 60; $j -lt $i; $j++) { (& $c $j 2) - (& $c $j 1) }); [array]::Sort($w); $md = $w[30]; if ($md -le 0) { continue }
+        $lo = [double]::MaxValue; $hi = 0.0; for ($j = $i - 4; $j -le $i; $j++) { $lo = [Math]::Min($lo, (& $c $j 1)); $hi = [Math]::Max($hi, (& $c $j 2)) }   # 0.0: con 0 entero [Math]::Max redondea a entero
+        $up = if ((& $c $i 2) -ge $hi) { (& $c $i 2) - $lo } else { 0.0 }; $dn = if ((& $c $i 1) -le $lo) { $hi - (& $c $i 1) } else { 0.0 }
+        $dd = if ($up -ge $dn) { 1 } else { -1 }; $mov = [Math]::Max($up, $dn); if ($mov / $md -lt 6) { continue }
+        $ex = if ($dd -eq 1) { ($i..$ia | ForEach-Object { & $c $_ 2 } | Measure-Object -Maximum).Maximum } else { ($i..$ia | ForEach-Object { & $c $_ 1 } | Measure-Object -Minimum).Minimum }
+        $aH = & $c $ia 2; $aL = & $c $ia 1; $aO = & $c $ia 3; $aC = & $c $ia 4; $rg = $aH - $aL; if ($rg -le 0) { return @() }
+        $mecha = if ($dd -eq 1) { $aH - [Math]::Max($aO, $aC) } else { [Math]::Min($aO, $aC) - $aL }
+        $enExt = if ($dd -eq 1) { $aH -ge $ex * (1 - 0.0005) } else { $aL -le $ex * (1 + 0.0005) }
+        $sinNuevo = if ($dd -eq 1) { (& $c $ib 2) -le $aH } else { (& $c $ib 1) -ge $aL }
+        if ($enExt -and $mecha -ge 0.5 * $rg -and $mecha -ge [Math]::Abs($aC - $aO) -and (& $c $ib 5) -lt (& $c $ia 5) -and $sinNuevo) {
+            $script:bang = [pscustomobject]@{ Dir = $dd; Lado = $(if ($dd -eq 1) { 'Down' } else { 'Up' }); Ext = $(if ($dd -eq 1) { $aH } else { $aL }); Mov = $mov; K = $mov / $md; T = Get-Date; Tks = @{} }
+            Write-Output "  [zeta] BANG agotado (sombra): $(if ($dd -eq 1) { 'subida' } else { 'bajada' }) de `$$(F $mov '0') ($(F ($mov / $md) '0.0')x), extremo $(F $script:bang.Ext '0') -> $($script:bang.Lado) por 20 min" | Out-Host
+        }
+        return @()
+    }
+    @()
+}
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -313,7 +346,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     if (-not $todas -and -not $script:vvTk) { $script:vvTk = $lb.Tk; $script:vvN = 0 }
     foreach ($e in $script:sv.ToArray()) {
         if ($todas -or $e.Tk -ne $lb.Tk) {
-            Anotar $fSV 'clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s' @($e.Clave, $e.Tk, $e.S, $e.Lado, $e.Det, (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.J '0.0'), (F $e.Max '0.0'), $(if ($e.F75) { F $e.F75 '0.0' } else { '' }), $(if ($e.F75) { F $e.F75s '0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Ct '0.0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Cts '0' } else { '' }))
+            Anotar $fSV 'clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s' @($e.Clave, $e.Tk, $e.S, $e.Lado, ($e.Det -replace ',', ';'), (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.J '0.0'), (F $e.Max '0.0'), $(if ($e.F75) { F $e.F75 '0.0' } else { '' }), $(if ($e.F75) { F $e.F75s '0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Ct '0.0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Cts '0' } else { '' }))
             $script:sv.Remove($e) | Out-Null; continue
         }
         $bid = if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
@@ -323,7 +356,19 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    foreach ($s in (Senales-Velas)) {
+    $sen = @(Senales-Velas) + @(Bang-Revisar)
+    # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
+    $bg = $script:bang
+    if ($bg -and (((Get-Date) - $bg.T).TotalMinutes -gt 20 -or $(if ($bg.Dir -eq 1) { $script:spot -gt $bg.Ext * 1.0005 } else { $script:spot -lt $bg.Ext * 0.9995 }))) { $script:bang = $null; $bg = $null }
+    if ($bg -and -not $bg.Tks.ContainsKey($lb.Tk) -and $script:strike -gt 0) {
+        $ask = if ($bg.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+        if ($segR -ge 180 -and $ask -ge 20 -and $ask -le 80) {
+            $bg.Tks[$lb.Tk] = 1; $cerca = [Math]::Abs($script:strike - $bg.Ext) -le 0.4 * $bg.Mov
+            $sen += [pscustomobject]@{ S = $(if ($cerca) { 'AGOTAMIENTO BANG' } else { 'AGOTAMIENTO BANG (obj lejos)' }); Lado = $bg.Lado; Det = "bang de {0} a {1} (`${2}, {3}x), objetivo {4}" -f $(if ($bg.Dir -eq 1) { 'subida' } else { 'bajada' }), (F $bg.Ext '0'), (F $bg.Mov '0'), (F $bg.K '0.0'), (F $script:strike '0') }
+        }
+    }
+    foreach ($s in $sen) {
+        if ($s.S -eq '_bang') { continue }
         $script:vvN++
         Write-Output "  [zeta] senal de vela (sombra): $($s.S) -> $($s.Lado) ($($s.Det))"
         # senal contraria: salida para lo que estaba del otro lado
