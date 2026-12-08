@@ -266,7 +266,8 @@ function Salidas-Sombra([double]$segR, [bool]$todas) {
     }
 }
 
-# --- vuelta principal ---$fin = (Get-Date).AddMinutes($Minutos)
+# --- vuelta principal ---
+$fin = (Get-Date).AddMinutes($Minutos)
 Write-Output "Zeta prendida $(Get-Date -Format 'HH:mm') por $Minutos min, banca `$$(F $script:banca)$(if ($script:pos) { ", compra abierta $($script:pos.Tk)" })"
 
 while ((Get-Date) -lt $fin) {
