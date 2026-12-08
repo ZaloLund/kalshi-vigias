@@ -1,2 +1,5 @@
 ﻿hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd
 2026-12-07 18:06:19,KXBTC15M-26DEC072115-15,ADELANTO,Down,compra,52.0,24,0.42,valor justo 62c vs ask 52c (atraso 0 s),61.6,46821.51,0.0,8.7,37.10
+2026-12-07 18:16:18,KXBTC15M-26DEC072115-15,ADELANTO,Down,cierre,0.0,24,0.00,cierre: perdio,0.0,47210.87,0.0,13.7,37.10
+2026-12-07 18:20:35,KXBTC15M-26DEC072130-30,ADELANTO,Down,compra,69.0,13,0.20,valor justo 77c vs ask 69c (atraso 0 s),77.5,47045.36,0.0,9.4,27.93
+2026-12-07 18:21:24,KXBTC15M-26DEC072130-30,ADELANTO,Down,venta,70.0,13,0.20,toma: bid 70+ y aguantar no vale mas,70.5,47068.90,0.0,8.6,36.83
