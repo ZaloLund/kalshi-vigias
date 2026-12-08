@@ -39,7 +39,7 @@ $linea = "ZETA (BTC 15 min, banca de mentira `$50 desde el 7/12): banca `${0} | 
 if ($Resumen) { $linea; return }
 "=== ZETA: compra y vende con el libro real, valor justo del spot y salida decidida en cada vuelta (plata de MENTIRA) ==="
 $linea
-if (-not $rows.Count) { "Todavia sin operaciones cerradas."; return }
+if (-not $rows.Count) { "Todavia sin operaciones cerradas." }
 ""
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
     $x = @($g.Group); $ctr = ($x | Measure-Object N -Sum).Sum
@@ -52,3 +52,31 @@ foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
 $rows | Group-Object Motivo | Sort-Object Count -Descending | ForEach-Object { "  {0,3} x {1}: neto {2}" -f $_.Count, $_.Name, (& $pl (($_.Group | Measure-Object Neto -Sum).Sum)) }
 $fO = Join-Path $reg 'zeta_operaciones.csv'
 if (Test-Path $fO) { $cp = @(Import-Csv $fO | Where-Object accion -eq 'compra'); if ($cp.Count) { "Atraso medido de Kalshi vs spot al comprar: {0} s en promedio" -f ((($cp | ForEach-Object { & $D $_.atraso_s }) | Measure-Object -Average).Average).ToString('0.0', $inv) } }
+
+# SALIDAS EN SOMBRA (7/12): entrada de mentira a 40-48c (la primera vez por lado y ventana), libro real cada ~1 s.
+# Cada forma de salir sola o combinada (gana la que salta primero); si no salto ninguna, aguanta al cierre. Por contrato.
+$fS = Join-Path $reg 'sombra_salidas.csv'
+if (Test-Path $fS) {
+    $formas = [ordered]@{ 'aguantar' = @(); 'fijo 75' = @('f75'); 'stop 30' = @('s30'); 'stop 25' = @('s25'); 'zona rota' = @('zona'); 'trailing 65/-10' = @('trail')
+        '75 + stop 30' = @('f75', 's30'); '75 + zona rota' = @('f75', 'zona'); '75 + trailing' = @('f75', 'trail'); 'trailing + zona rota' = @('trail', 'zona') }
+    $ss = @(Import-Csv $fS | Where-Object { [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $r = Resultado $_.ticker; if (-not $r) { return }
+        $P = & $D $_.entrada_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }
+        $q = $P / 100; $comE = [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9)   # centavos, 1 contrato
+        $o = [ordered]@{ Hora = $_.clave.Split('|')[0] }
+        foreach ($fN in $formas.Keys) {
+            $pri = $null; foreach ($k in $formas[$fN]) { if ($_."${k}_c" -ne '') { $sk = & $D $_."${k}_s"; if ($null -eq $pri -or $sk -lt $pri[0]) { $pri = @($sk, (& $D $_."${k}_c")) } } }
+            $o[$fN] = if ($pri) { $q2 = $pri[1] / 100; $pri[1] - $P - $comE - [Math]::Ceiling(7 * $q2 * (1 - $q2) - 1e-9) } else { $fin - $P - $comE }
+        }
+        [pscustomobject]$o
+    } | Sort-Object Hora)
+    if ($ss.Count) {
+        ""; "=== SALIDAS EN SOMBRA: entrada a 40-48c en el libro real, {0} entradas (c por contrato; mitades = primera y segunda mitad en el tiempo) ===" -f $ss.Count
+        $m1 = @($ss | Select-Object -First ([int]($ss.Count / 2))); $m2 = @($ss | Select-Object -Skip ([int]($ss.Count / 2)))
+        foreach ($fN in $formas.Keys) {
+            $av = { param($z) if ($z.Count) { (($z | Measure-Object $fN -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' } else { '-' } }
+            "{0,-22} {1,8} | mitad 1 {2,8} | mitad 2 {3,8}" -f $fN, (& $av $ss), (& $av $m1), (& $av $m2)
+        }
+        if ($ss.Count -lt 100) { "(faltan $(100 - $ss.Count) entradas para un veredicto)" }
+    }
+}
