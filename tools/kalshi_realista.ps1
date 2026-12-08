@@ -125,7 +125,35 @@ if (Test-Path $fJ) {
     }
     if ($pj.Count) { $lineaJar = "SOMBRA JAR (libro real, c/contrato): " + ($pj -join ' | ') -replace '  ', ' ' }
 }
-if ($Resumen) { $linea; if ($lineaSombra) { $lineaSombra }; if ($lineaJar) { $lineaJar }; return }
+# JAK 45-75 / 45-80 y JAR SCALP 20-62 EN SOMBRA (7/12): entra al ask real del libro, vende cuando el bid llega a la venta o
+# aguanta al cierre. Por contrato y con 1/4 de una banca de mentira de $40 (en orden, comision real por orden).
+$lineaJak = $null; $tablaJak = @()
+$fK = Join-Path $reg "sombra_jak.csv"
+if (Test-Path $fK) {
+    $salK = @{}; $fKS = Join-Path $reg "sombra_jak_salidas.csv"
+    if (Test-Path $fKS) { foreach ($x in (Import-Csv $fKS)) { $salK[$x.clave] = & $D $x.bid_c } }
+    $kr = @(Import-Csv $fK | Where-Object { [datetime]::ParseExact($_.hora, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+        $r = Get-Resultado $_.ticker; if (-not $r) { return }
+        $g = ($r -eq 'yes') -eq ($_.lado -eq 'Up'); $p = & $D $_.ask_libro_c
+        $llego = $salK.ContainsKey($_.clave); $fin = if ($llego) { $salK[$_.clave] } elseif ($g) { 100 } else { 0 }
+        [pscustomobject]@{ Regla = $_.regla; Hora = $_.hora; P = $p; Fin = $fin; Llego = $llego; Mr = (& $D $_.min_rest)
+            Neto = ($fin - $p) / 100 - (Comision $p) - $(if ($llego) { Comision $fin } else { 0 }) }
+    })
+    $pk = @()
+    foreach ($g in ($kr | Group-Object Regla | Sort-Object Name)) {
+        $x = @($g.Group | Sort-Object Hora); $pm = ($x | Measure-Object P -Average).Average; $ve = [int]$g.Name.Split('-')[-1]
+        $b = 40.0
+        foreach ($z in $x) { $n = [Math]::Floor(($b / 4) * 100 / $z.P); if ($n -lt 1) { continue }
+            $q = $z.P / 100; $c = [Math]::Ceiling(7 * $n * $q * (1 - $q) - 1e-9) / 100
+            if ($z.Llego) { $q2 = $z.Fin / 100; $c += [Math]::Ceiling(7 * $n * $q2 * (1 - $q2) - 1e-9) / 100 }
+            $b += $n * ($z.Fin - $z.P) / 100 - $c }
+        $tr = foreach ($t in @(@('+10', { $_.Mr -gt 10 }), @('5-10', { $_.Mr -ge 5 -and $_.Mr -le 10 }), @('-5', { $_.Mr -lt 5 }))) { $y = @($x | Where-Object $t[1]); if ($y.Count) { "{0} min {1}% de {2}" -f $t[0], [Math]::Round(@($y | Where-Object Llego).Count / $y.Count * 100), $y.Count } }
+        $tablaJak += "{0,-16} {1,4} entradas, precio {2,3:0}c | llega a {3}c: {4,3}% (equilibrio ~{5:0}%) [{6}] | neto {7} por contrato | banca `$40 con 1/4: `${8}{9}" -f $g.Name, $x.Count, $pm, $ve, [Math]::Round(@($x | Where-Object Llego).Count / $x.Count * 100), ($pm / $ve * 100), ($tr -join ', '), (& $cent ((@($x.Neto) | Measure-Object -Average).Average * 100)), $b.ToString('0.00', $inv), $(if ($x.Count -lt 100) { " (faltan $(100 - $x.Count) para veredicto)" } else { '' })
+        $pk += "{0} {1} ({2})" -f $g.Name, (& $cent ((@($x.Neto) | Measure-Object -Average).Average * 100)), $x.Count
+    }
+    if ($pk.Count) { $lineaJak = "SOMBRA JAK (libro real, c/contrato): " + ($pk -join ' | ') }
+}
+if ($Resumen) { $linea; if ($lineaSombra) { $lineaSombra }; if ($lineaJar) { $lineaJar }; if ($lineaJak) { $lineaJak }; return }
 
 $periodo = if ($Dias -gt 0) { "ultimos $Dias dia(s)" } else { "desde el inicio" }
 "=== Zeta REALISTA - BTC (plata de MENTIRA, nunca se manda una orden) - $periodo ==="
@@ -163,3 +191,4 @@ if ($noL.Count) {
 "Ojo (6/12): el ask de /markets (el que usa la simulacion actual) puede estar viejo varios segundos; el libro (/orderbook) es el precio real. Por eso Zeta REALISTA compra con el libro."
 if ($tablaSombra.Count) { ""; "=== SOMBRA LIBRO: las mismas senales decididas con el libro fresco (/orderbook), 1 contrato, aguantar ==="; $tablaSombra }
 if ($tablaJar.Count) { ""; "=== SOMBRA JAR: FLIP (lado perdedor 35-45c tras rebote en zona) y LOCK (lider 50-62c), libro real, 1 contrato ==="; $tablaJar }
+if ($tablaJak.Count) { ""; "=== SOMBRA JAK: entra al lado a 40-50c (JAK) o 18-25c (JAR SCALP) en el libro real, vende a 75/80/62c o al cierre ==="; $tablaJak }

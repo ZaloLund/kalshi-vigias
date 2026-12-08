@@ -658,6 +658,44 @@ function Jar-Revisar($m, [double]$btc, [double]$pK, [double]$obj, [datetime]$aho
     Write-Output "  [sombra jar] $regla $fav a $(F $ask '0.0')c (rebote en $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }) $(F $t.Z '0'))"
 }
 
+# JAK 45->75, JAK 45->80 y JAR SCALP 20->62 EN SOMBRA (7/12, pedido de Z cerebro; plata de MENTIRA, solo anota).
+# Con el libro real de cada vuelta: la primera vez en la ventana que un lado cuesta 40-50c (JAK) o 18-25c (SCALP) en el
+# ask, con 1+ min al cierre -> "compra" ese lado; "vende" cuando su bid llega a 75/80/62c, si no aguanta al cierre.
+# Tamano en el resumen: 1/4 de una banca de mentira de $40. Registro: sombra_jak.csv y sombra_jak_salidas.csv.
+$script:jakReglas = @(@{ N = 'JAK 45-75'; Lo = 40; Hi = 50; T = 75 }, @{ N = 'JAK 45-80'; Lo = 40; Hi = 50; T = 80 }, @{ N = 'JAR SCALP 20-62'; Lo = 18; Hi = 25; T = 62 })
+$script:jakHecho = @{}; $script:jakAbiertas = New-Object System.Collections.Generic.List[object]
+function Jak-Revisar($m, [datetime]$ahora) {
+    if ($Moneda -ne 'BTC') { return }
+    $lv = $script:libroV; if (-not $lv -or $lv.Tk -ne $m.ticker) { return }
+    $regD = Join-Path (Split-Path $PSScriptRoot -Parent) "registros"
+    foreach ($a in $script:jakAbiertas.ToArray()) {
+        if ($a.Tk -ne $m.ticker) { $script:jakAbiertas.Remove($a) | Out-Null; continue }
+        $bid = if ($a.Lado -eq 'Up') { $lv.UpBid } else { $lv.DnBid }
+        if ($bid -ge $a.T) {
+            $fS = Join-Path $regD "sombra_jak_salidas.csv"
+            if (-not (Test-Path $fS)) { Add-Content $fS "clave,hora,bid_c" -Encoding UTF8 }
+            Add-Content $fS ("{0},{1},{2}" -f $a.Clave, $ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv), (F $bid '0.0')) -Encoding UTF8
+            $script:jakAbiertas.Remove($a) | Out-Null
+        }
+    }
+    $segR = (([datetime]$m.close_time).ToUniversalTime() - $ahora.ToUniversalTime()).TotalSeconds
+    if ($segR -lt 60) { return }
+    foreach ($lado in 'Up', 'Down') {
+        $ask = if ($lado -eq 'Up') { $lv.UpAsk } else { $lv.DnAsk }
+        if ($ask -lt 1) { continue }
+        foreach ($g in $script:jakReglas) {
+            $k = "$($m.ticker)|$($g.N)|$lado"
+            if ($script:jakHecho.ContainsKey($k) -or $ask -lt $g.Lo -or $ask -gt $g.Hi) { continue }
+            $script:jakHecho[$k] = 1
+            $clave = "$($ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv))|$k"
+            $fJ = Join-Path $regD "sombra_jak.csv"
+            if (-not (Test-Path $fJ)) { Add-Content $fJ "clave,hora,ticker,regla,lado,ask_libro_c,venta_c,min_rest" -Encoding UTF8 }
+            Add-Content $fJ ((@($clave, $ahora.ToString('yyyy-MM-dd HH:mm:ss', $inv), $m.ticker, $g.N, $lado, (F $ask '0.0'), $g.T, (F ($segR / 60) '0.0'))) -join ',') -Encoding UTF8
+            $script:jakAbiertas.Add([pscustomobject]@{ Clave = $clave; Tk = $m.ticker; Lado = $lado; T = $g.T })
+        }
+    }
+}
+
 $m = Get-Mercado
 Cargar-Realista   # REALISTA: compras abiertas de corridas anteriores (para avisar su cierre)
 # DESFASE CORREGIDO (pedido de Zalo, 29/11): el objetivo de Kalshi es el promedio del indice CF en el minuto antes
@@ -897,7 +935,7 @@ while ((Get-Date) -lt $limite) {
                 }
             } catch { }
         }
-        try { Jar-Revisar $m $btc $pK $obj $ahora } catch { }   # JAR FLIP / LOCK en sombra (7/12)
+        try { Jar-Revisar $m $btc $pK $obj $ahora } catch { }; try { Jak-Revisar $m $ahora } catch { }   # JAR FLIP / LOCK en sombra (7/12)
         # NEAR BAJADA/SUBIDA SOSTENIDA (29/11): NEAR se movio 0.15%+ en ~2.5-3 min (en el vigia de BTC lo hace la regla de BTC)
         if ($Moneda -ne "BTC" -and $segN3 -ge 150 -and [Math]::Abs($near3) -ge 0.15) {
             $dolN = $p - $nearHist[0].P
