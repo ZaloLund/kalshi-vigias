@@ -419,7 +419,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         foreach ($e in $script:sv) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and $null -eq $e.Ct) { $e.Ct = $(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }); $e.Cts = ((Get-Date) - $e.T).TotalSeconds } }
         foreach ($e in $script:ss) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and -not $script:ssVela.ContainsKey($e.Clave)) { $script:ssVela[$e.Clave] = @($(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }), ((Get-Date) - $e.T).TotalSeconds) } }
         $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
-        $aMin = if ($s.Min) { $s.Min } else { 20 }; $aMax = if ($s.Max) { $s.Max } else { 60 }   # 7/12 7:10 pm: velas estilo JAK no compran arriba de 60c (antes 80)
+        $aMin = if ($s.Min) { $s.Min } else { 20 }; $aMax = if ($s.Max) { $s.Max } else { 60 }   # 7/12 7:04 pm: velas estilo JAK no compran arriba de 60c (antes 80)
         if ($segR -lt 180 -or $ask -lt $aMin -or $ask -gt $aMax) { continue }
         $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
             J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0 })
@@ -468,7 +468,7 @@ while ((Get-Date) -lt $fin) {
                 $rompe = if ($p.ZArriba) { ($p.Zona - $script:spot) / $p.Zona -ge 0.0005 } else { ($script:spot - $p.Zona) / $p.Zona -ge 0.0005 }
                 if ($rompe) { $mot = 'stop: el spot rompio la zona' }
             }
-            # 7/12 7:10 pm (OK de Zalo via Z cerebro): la toma exige bid >= max(70c, entrada + 15c); con 2 min o menos, entrada + 10c.
+            # 7/12 7:04 pm (OK de Zalo via Z cerebro): la toma exige bid >= max(70c, entrada + 15c); con 2 min o menos, entrada + 10c.
             # Antes vendia a 70c algo comprado a 69c (-$0.27 con comision).
             $minToma = [Math]::Max(70.0, $p.P + $(if ($segR -le 120) { 10 } else { 15 }))
             if (-not $mot -and $bid -ge $minToma -and $neto -ge $justo - 3) { $mot = 'toma: bid 70+ y 15c+ sobre la entrada (10c+ al final)' }

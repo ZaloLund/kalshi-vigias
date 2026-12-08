@@ -16,9 +16,9 @@ function Resultado([string]$tk) {
     $null
 }
 $desde = if ($Dias -gt 0) { (Get-Date).Date.AddDays(1 - $Dias) } else { [datetime]::MinValue }
-# 7/12 7:10 pm: cambio en Zeta (OK de Zalo): la toma exige bid >= max(70c, entrada + 15c) (10c al final) y las entradas de velas no compran
+# 7/12 7:04 pm: cambio en Zeta (OK de Zalo): la toma exige bid >= max(70c, entrada + 15c) (10c al final) y las entradas de velas no compran
 # arriba de 60c. Lo cerrado antes sale aparte como "(antes del cambio)".
-$CAMBIO = [datetime]::ParseExact('2026-12-07 19:10:00', 'yyyy-MM-dd HH:mm:ss', $inv)
+$CAMBIO = [datetime]::ParseExact('2026-12-07 19:04:00', 'yyyy-MM-dd HH:mm:ss', $inv)
 
 $banca = 50.0; $fB = Join-Path $reg 'zeta_banca.csv'
 if (Test-Path $fB) { $u = Import-Csv $fB | Select-Object -Last 1; if ($u) { $banca = & $D $u.banca_usd } }
