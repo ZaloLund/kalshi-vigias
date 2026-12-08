@@ -222,8 +222,51 @@ function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, 
     Write-Output "  [zeta] COMPRA $regla $lado $n a $(F $prom '0.0')c ($motivo) banca `$$(F $script:banca)"
 }
 
-# --- vuelta principal ---
-$fin = (Get-Date).AddMinutes($Minutos)
+# SESGO (7/12, medido en la primera prueba): el valor justo del modelo quedaba ~5c por debajo del libro en toda la ventana
+# (diferencia entre Coinbase y el indice de Kalshi, colas de la volatilidad). Eso no es atraso: es un nivel. Se corrige con la
+# mediana de (medio del libro - valor justo) de los ultimos 3 min de la ventana. Asi el valor justo corregido solo se separa
+# del libro cuando el spot se mueve y el libro todavia no lo siguio (el atraso). Sin 30+ lecturas: valor justo = medio del libro.
+$script:sesgo = $null; $script:sesgoT = [datetime]::MinValue
+function Medir-Sesgo([string]$tk) {
+    if (((Get-Date) - $script:sesgoT).TotalSeconds -lt 10) { return }
+    $script:sesgoT = Get-Date
+    $rr = @($hist | Where-Object { $_.Tk -eq $tk -and $_.Mid -gt 5 -and $_.Mid -lt 95 -and $_.Justo -ge 0 -and ((Get-Date) - $_.T).TotalSeconds -le 180 } | ForEach-Object { $_.Mid - $_.Justo } | Sort-Object)
+    $script:sesgo = if ($rr.Count -ge 30) { $rr[[int]($rr.Count / 2)] } else { $null }
+}
+
+# SALIDAS EN SOMBRA (7/12, pedido de Zalo via Z cerebro: «vender en el momento exacto»). No compra nada: la primera vez en la
+# ventana que un lado cuesta 40-48c en el ask (2+ min al cierre) se abre una entrada de mentira y se anota, con el bid real,
+# cuando hubiera salido cada forma: fijo a 75c, stop en el bid de 30c o 25c, stop si el spot rompe la zona (la de las velas de
+# 15 min/1 h mas cercana del lado a favor) y trailing (llego a 65c y bajo 10c). Si nunca salio, aguanta al cierre.
+# Registro: registros/sombra_salidas.csv (_c = bid de salida, _s = segundos desde la entrada). Resumen en kalshi_zeta.ps1.
+$script:ss = New-Object System.Collections.Generic.List[object]; $script:ssHecho = @{}
+$fSS = Join-Path $reg 'sombra_salidas.csv'
+$ssKeys = 'f75', 's30', 's25', 'zona', 'trail'
+function Salidas-Sombra([double]$segR, [bool]$todas) {
+    $lb = $script:libro
+    foreach ($e in $script:ss.ToArray()) {
+        if ($todas -or $e.Tk -ne $lb.Tk) {
+            $v = @($e.Clave, $e.Tk, $e.Lado, (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.Zona)); foreach ($k in $ssKeys) { $v += $(if ($e.C.ContainsKey($k)) { F $e.C[$k] '0.0' } else { '' }); $v += $(if ($e.C.ContainsKey($k)) { F $e.S[$k] '0' } else { '' }) }
+            Anotar $fSS 'clave,ticker,lado,entrada_c,min_rest,zona,f75_c,f75_s,s30_c,s30_s,s25_c,s25_s,zona_c,zona_s,trail_c,trail_s' $v
+            $script:ss.Remove($e) | Out-Null; continue
+        }
+        $bid = if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }; $sec = ((Get-Date) - $e.T).TotalSeconds
+        if ($bid -gt $e.Max) { $e.Max = $bid }
+        $rompe = $e.Zona -gt 0 -and $(if ($e.Lado -eq 'Up') { $script:spot -lt $e.Zona * (1 - 0.0005) } else { $script:spot -gt $e.Zona * (1 + 0.0005) })
+        $ev = @{ f75 = ($bid -ge 75); s30 = ($bid -gt 0 -and $bid -le 30); s25 = ($bid -gt 0 -and $bid -le 25); zona = $rompe; trail = ($e.Max -ge 65 -and $bid -le $e.Max - 10) }
+        foreach ($k in $ssKeys) { if ($ev[$k] -and -not $e.C.ContainsKey($k)) { $e.C[$k] = $bid; $e.S[$k] = $sec } }
+    }
+    if ($todas -or $segR -lt 120) { return }
+    foreach ($lado in 'Up', 'Down') {
+        $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }; $k = "$($lb.Tk)|$lado"
+        if ($ask -lt 40 -or $ask -gt 48 -or $script:ssHecho.ContainsKey($k)) { continue }
+        $script:ssHecho[$k] = 1
+        $zz = if ($lado -eq 'Up') { @($script:zonas | Where-Object { $_ -lt $script:spot -and ($script:spot - $_) / $_ -le 0.005 }) | Select-Object -Last 1 } else { @($script:zonas | Where-Object { $_ -gt $script:spot -and ($_ - $script:spot) / $_ -le 0.005 }) | Select-Object -First 1 }
+        $script:ss.Add([pscustomobject]@{ Clave = "$(Ahora)|$k"; Tk = $lb.Tk; Lado = $lado; P = $ask; Mr = $segR / 60; Zona = $(if ($zz) { [double]$zz } else { 0 }); T = Get-Date; Max = 0.0; C = @{}; S = @{} })
+    }
+}
+
+# --- vuelta principal ---$fin = (Get-Date).AddMinutes($Minutos)
 Write-Output "Zeta prendida $(Get-Date -Format 'HH:mm') por $Minutos min, banca `$$(F $script:banca)$(if ($script:pos) { ", compra abierta $($script:pos.Tk)" })"
 
 while ((Get-Date) -lt $fin) {
@@ -239,7 +282,10 @@ while ((Get-Date) -lt $fin) {
         $hist.Add([pscustomobject]@{ T = Get-Date; Tk = $lb.Tk; Spot = $script:spot; Mid = $mid; Justo = $fUp })
         while ($hist.Count -gt 0 -and ((Get-Date) - $hist[0].T).TotalMinutes -gt 10) { $hist.RemoveAt(0) }
         Medir-Atraso
-        Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca))
+        Medir-Sesgo $lb.Tk; $fRaw = $fUp
+        $fUp = if ($null -ne $script:sesgo -and $fUp -ge 0) { [Math]::Min(99.5, [Math]::Max(0.5, $fUp + $script:sesgo)) } else { $mid }
+        Salidas-Sombra $segR $false
+        Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca,justo_modelo_up,sesgo' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca), (F $fRaw '0.0'), $(if ($null -ne $script:sesgo) { F $script:sesgo '0.0' } else { '' }))
         $fresco = ((Get-Date) - $lb.T).TotalSeconds -le 5
 
         # compra abierta de una ventana ya cerrada: se liquida con el resultado de Kalshi
@@ -306,5 +352,5 @@ while ((Get-Date) -lt $fin) {
     $espera = $Segundos - ((Get-Date) - $t0).TotalSeconds
     if ($espera -gt 0) { Start-Sleep -Milliseconds ([int]($espera * 1000)) }
 }
-Guardar-Abierta; Sombra-Seguir $true
+Guardar-Abierta; Sombra-Seguir $true; Salidas-Sombra 0 $true
 Write-Output "Zeta apagada $(Get-Date -Format 'HH:mm'), banca `$$(F $script:banca)"
