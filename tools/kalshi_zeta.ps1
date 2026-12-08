@@ -28,6 +28,7 @@ $fC = Join-Path $reg 'zeta_cierres.csv'
 $rows = @()
 $mrC = @{}; $fO0 = Join-Path $reg 'zeta_operaciones.csv'   # minutos que faltaban al comprar (para ver por minuto de la ventana)
 $zm = @{}; $fZM0 = Join-Path $reg 'zeta_salida_mecha.csv'; if (Test-Path $fZM0) { foreach ($o in (Import-Csv $fZM0)) { $zm[$o.clave] = & $D $o.mecha_c } }   # 7/12: salida por intentos fallidos
+$zp = @{}; $fZP0 = Join-Path $reg 'zeta_salida_parejo.csv'; if (Test-Path $fZP0) { foreach ($o in (Import-Csv $fZP0)) { $zp[$o.clave] = & $D $o.parejo_c } }   # 7/12: parejo al final (JAR 9:15), vender en vez de aguantar
 if (Test-Path $fO0) { foreach ($o in (Import-Csv $fO0 | Where-Object accion -eq 'compra')) { $mrC["$($o.hora)|$($o.ticker)"] = & $D $o.min_rest } }
 if (Test-Path $fC) {
     $rows = @(Import-Csv $fC | Where-Object { [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
@@ -38,7 +39,7 @@ if (Test-Path $fC) {
         $k0 = ($_.clave.Split('|')[0..1] -join '|'); $tr = if ($mrC.ContainsKey($k0)) { $tq = 15 - $mrC[$k0]; if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' } } else { '?' }
         [pscustomobject]@{ Tramo = $tr; Regla = $_.regla + $(if ($antes) { ' (antes del cambio)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
             B70 = (& $D $_.b70_c); B75 = (& $D $_.b75_c); B80 = (& $D $_.b80_c)
-            F70 = (& $alt (& $D $_.b70_c)); F75 = (& $alt (& $D $_.b75_c)); F80 = (& $alt (& $D $_.b80_c)); FM = $(if ($zm.ContainsKey($_.clave)) { & $alt $zm[$_.clave] } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }); Agu = $(if ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }) }
+            F70 = (& $alt (& $D $_.b70_c)); F75 = (& $alt (& $D $_.b75_c)); F80 = (& $alt (& $D $_.b80_c)); FP = $(if ($zp.ContainsKey($_.clave)) { & $alt $zp[$_.clave] } else { & $D $_.neto_usd }); FM = $(if ($zm.ContainsKey($_.clave)) { & $alt $zm[$_.clave] } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }); Agu = $(if ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }) }
     })
 }
 $tot = ($rows | Measure-Object Neto -Sum).Sum; if (-not $tot) { $tot = 0 }
@@ -53,7 +54,7 @@ foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
     $x = @($g.Group); $ctr = ($x | Measure-Object N -Sum).Sum
     $sum = { param($k) $v = @($x | Where-Object { $null -ne $_.$k }); if ($v.Count) { & $pl (($v | Measure-Object $k -Sum).Sum) } else { '-' } }
     "{0,-10} {1,3} oper. | aciertos {2,3}% | neto {3} ({4}c por contrato) | el bid llego a 70c: {5}%, 75c: {6}%, 80c: {7}%" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)), ((($x | Measure-Object Neto -Sum).Sum / $ctr * 100).ToString('+0.0;-0.0', $inv)), [Math]::Round(@($x | Where-Object { $_.B70 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B75 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B80 -gt 0 }).Count / $x.Count * 100)
-    "           salidas en sombra (mismas compras): Zeta {0} | fijo 70c {1} | fijo 75c {2} | fijo 80c {3} | aguantar siempre {4} | intentos fallidos {5}" -f (& $pl (($x | Measure-Object Neto -Sum).Sum)), (& $sum 'F70'), (& $sum 'F75'), (& $sum 'F80'), (& $sum 'Agu'), (& $sum 'FM')
+    "           salidas en sombra (mismas compras): Zeta {0} | fijo 70c {1} | fijo 75c {2} | fijo 80c {3} | aguantar siempre {4} | intentos fallidos {5} | Zeta + parejo al final {6}" -f (& $pl (($x | Measure-Object Neto -Sum).Sum)), (& $sum 'F70'), (& $sum 'F75'), (& $sum 'F80'), (& $sum 'Agu'), (& $sum 'FM'), (& $sum 'FP')
 }
 ""
 "Por minuto de la ventana al comprar (JAR espera unos minutos antes de entrar):"

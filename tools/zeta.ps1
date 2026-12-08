@@ -261,6 +261,9 @@ function Mechas-Fallidas([string]$lado, [datetime]$desde) {
     if ($lado -eq 'Up') { [double]$c2[2] -le [double]$c1[2] * 1.0001 } else { [double]$c2[1] -ge [double]$c1[1] * 0.9999 }
 }
 $script:ssMecha = @{}; $fSSM = Join-Path $reg 'sombra_salidas_mecha.csv'; $fZM = Join-Path $reg 'zeta_salida_mecha.csv'
+# PAREJO AL FINAL (7/12, call de JAR 9:15: cerro DOWN por $7 con el spot de Coinbase $18 arriba; el cierre es un promedio).
+# Si en el ultimo minuto el spot esta a $20 o menos del objetivo, vender al bid en vez de aguantar. Solo se anota (sombra).
+$fZP = Join-Path $reg 'zeta_salida_parejo.csv'
 $script:ss = New-Object System.Collections.Generic.List[object]; $script:ssHecho = @{}
 $fSS = Join-Path $reg 'sombra_salidas.csv'
 $ssKeys = 'f75', 's30', 's25', 'zona', 'trail'
@@ -603,6 +606,7 @@ while ((Get-Date) -lt $fin) {
             if (-not $mot -and $segR -le 120 -and $bid -ge 50 -and $bid -lt 70 -and $neto -ge $justo - 1) { $mot = 'ultimos 2 min, tierra de nadie' }
             # salida por intentos fallidos: solo se anota (en sombra) para comparar con lo que hizo Zeta
             if ($bid -gt 0 -and -not $p.Mecha -and (Mechas-Fallidas $p.Lado ([datetime]::ParseExact($p.Clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv)))) { $p | Add-Member -Force Mecha $true; Anotar $fZM 'clave,mecha_c,min_rest' @($p.Clave, (F $bid '0.0'), (F $script:minRest '0.0')) }
+            if ($bid -gt 0 -and -not $p.Parejo -and $segR -le 60 -and $script:strike -gt 0 -and [Math]::Abs($script:spot * (1 + $script:desf) - $script:strike) -le 20) { $p | Add-Member -Force Parejo $true; Anotar $fZP 'clave,parejo_c,dist_usd,seg_rest' @($p.Clave, (F $bid '0.0'), (F ($script:spot * (1 + $script:desf) - $script:strike) '0.00'), (F $segR '0')) }
             if ($mot) { Cerrar $bid $mot $true }
             else { Guardar-Abierta }
         }
