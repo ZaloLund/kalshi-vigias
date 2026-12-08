@@ -49,7 +49,7 @@ function Celular([string]$texto) {
 }
 function Anotar([string]$f, [string]$cab, [object[]]$v) {
     if (-not (Test-Path $f)) { Add-Content $f $cab -Encoding UTF8 }
-    Add-Content $f (($v | ForEach-Object { "$_" }) -join ',') -Encoding UTF8
+    Add-Content $f (($v | ForEach-Object { "$_" -replace ',', ';' }) -join ',') -Encoding UTF8   # 7/12: sin comas adentro de un valor (corren las columnas)
 }
 
 # --- banca y compra abierta de corridas anteriores ---
@@ -61,14 +61,14 @@ if (Test-Path $fAb) {
     $a = Import-Csv $fAb | Select-Object -First 1
     if ($a) { $script:pos = [pscustomobject]@{ Clave = $a.clave; Tk = $a.ticker; Regla = $a.regla; Lado = $a.lado; P = [double]::Parse($a.entrada_c, $inv); N = [int]$a.contratos
         Com = [double]::Parse($a.comision_usd, $inv); Zona = [double]::Parse($a.zona, $inv); ZArriba = ($a.zona_arriba -eq '1'); Cierre = [datetime]::Parse($a.cierre_utc, $inv).ToUniversalTime()
-        B70 = [double]::Parse($a.b70, $inv); B75 = [double]::Parse($a.b75, $inv); B80 = [double]::Parse($a.b80, $inv) } }
+        B70 = [double]::Parse($a.b70, $inv); B75 = [double]::Parse($a.b75, $inv); B80 = [double]::Parse($a.b80, $inv); Fuerte = ($a.fuerte -ne '0') } }
 }
 function Guardar-Abierta {
-    $cab = 'clave,ticker,regla,lado,entrada_c,contratos,comision_usd,zona,zona_arriba,cierre_utc,b70,b75,b80'
+    $cab = 'clave,ticker,regla,lado,entrada_c,contratos,comision_usd,zona,zona_arriba,cierre_utc,b70,b75,b80,fuerte'
     Set-Content $fAb $cab -Encoding UTF8   # sin compra abierta queda solo el encabezado (git no ve archivos borrados con registros/*.csv)
     $p = $script:pos; if (-not $p) { return }
     Remove-Item $fAb -Force
-    Anotar $fAb 'clave,ticker,regla,lado,entrada_c,contratos,comision_usd,zona,zona_arriba,cierre_utc,b70,b75,b80' @($p.Clave, $p.Tk, $p.Regla, $p.Lado, (F $p.P '0.0'), $p.N, (F $p.Com), (F $p.Zona), $(if ($p.ZArriba) { 1 } else { 0 }), $p.Cierre.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), (F $p.B70 '0.0'), (F $p.B75 '0.0'), (F $p.B80 '0.0'))
+    Anotar $fAb $cab @($p.Clave, $p.Tk, $p.Regla, $p.Lado, (F $p.P '0.0'), $p.N, (F $p.Com), (F $p.Zona), $(if ($p.ZArriba) { 1 } else { 0 }), $p.Cierre.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), (F $p.B70 '0.0'), (F $p.B75 '0.0'), (F $p.B80 '0.0'), $(if ($p.Fuerte) { 1 } else { 0 }))
 }
 $script:somb = New-Object System.Collections.Generic.List[object]   # compras ya cerradas que siguen midiendo la sombra hasta el cierre
 function Cerrar([double]$salida, [string]$motivo, [bool]$vendida) {
@@ -145,6 +145,9 @@ function Velas {
         try {
             $raw = Invoke-RestMethod 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60' -Headers $h -TimeoutSec 5
             $v = @($raw | ForEach-Object { , $_ } | Sort-Object { [long]$_[0] })   # viejas primero; [t, low, high, open, close, vol]
+            # 7/12: Coinbase entrega las velas de 1 min ~2 min tarde y a veces sin la que esta en curso. Las senales leen v[-2] como
+            # la recien cerrada, asi que si la ultima ya cerro se agrega una copia como "en curso" para no perder una vela.
+            if ($v.Count -and [long]$v[-1][0] + 60 -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { $u = $v[-1]; $v += , @(([long]$u[0] + 60), $u[4], $u[4], $u[4], $u[4], 0) }
             $script:velas1 = $v
             $ret = for ($j = $v.Count - 61; $j -lt $v.Count - 1; $j++) { ([double]$v[$j + 1][4] - [double]$v[$j][4]) / [double]$v[$j][4] * 100 }
             $mu = ($ret | Measure-Object -Average).Average
@@ -199,11 +202,12 @@ function Medir-Atraso {
 }
 
 # --- comprar al libro real (asks = 100 - bids del otro lado), hasta 1c mas caro que el mejor ask ---
-function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, [bool]$zArriba) {
+function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, [bool]$zArriba, [bool]$fuerte = $true) {
+    # 7/12 7:15 pm (filosofia de Zalo: vivir del cash out; como JAR): senal fuerte = 1/4 de la banca; floja = la mitad (1/8).
     $lb = $script:libro
     $niveles = if ($lado -eq 'Up') { $lb.DnBids } else { $lb.UpBids }
     if (-not $niveles.Count) { return }
-    $best = 100 - $niveles[0].P; $plata = $script:banca / 4; $n = 0; $costo = 0.0
+    $best = 100 - $niveles[0].P; $plata = $script:banca / $(if ($fuerte) { 4 } else { 8 }); $n = 0; $costo = 0.0
     foreach ($l in $niveles) {
         $pr = 100 - $l.P; if ($pr -gt $best + 1) { break }
         $q = [Math]::Min([Math]::Floor($l.Q), [Math]::Floor(($plata - $costo - (ComOrden ($n + 1) $pr)) / ($pr / 100)))
@@ -215,7 +219,7 @@ function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, 
     if ($costo + $com -gt $script:banca) { return }
     $script:banca = [Math]::Round($script:banca - $costo - $com, 4); Guardar-Banca "compra $($script:m.ticker)"
     $clave = "$(Ahora)|$($script:m.ticker)|$regla|$lado"
-    $script:pos = [pscustomobject]@{ Clave = $clave; Tk = $script:m.ticker; Regla = $regla; Lado = $lado; P = [Math]::Round($prom, 2); N = $n; Com = $com; Zona = $zona; ZArriba = $zArriba; Cierre = $script:cierreU; B70 = 0.0; B75 = 0.0; B80 = 0.0 }
+    $script:pos = [pscustomobject]@{ Clave = $clave; Tk = $script:m.ticker; Regla = $regla; Lado = $lado; P = [Math]::Round($prom, 2); N = $n; Com = $com; Zona = $zona; ZArriba = $zArriba; Cierre = $script:cierreU; Fuerte = $fuerte; B70 = 0.0; B75 = 0.0; B80 = 0.0 }
     $script:entradasV++
     Guardar-Abierta
     Anotar $fOps 'hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd' @((Ahora), $script:m.ticker, $regla, $lado, 'compra', (F $prom '0.0'), $n, (F $com), $motivo, (F $script:fairLado '0.0'), (F $script:spot), (F $script:atraso '0.0'), (F $script:minRest '0.0'), (F $script:banca))
@@ -383,6 +387,52 @@ function Rocket-Revisar {
     }
     $out
 }
+# COMPRESION BAJO (o SOBRE) EL OBJETIVO + RUPTURA (7/12, caso de 7:00-7:15 pm, objetivo 46,817.93: techos mas bajos, el spot no
+# En sombra se anota hasta 85c (las demas senales hasta 60c): en 7 dias el mercado cerro del lado de la senal 76% (COMPRESION, n=433)
+# y 88% (RUPTURA, n=169), pero para entonces Kalshi ya lo cobra caro; la sombra mide si al precio real queda ventaja.
+# cierra arriba del objetivo, piso tocado 2 veces, a las 7:05 rompe el piso y cae). Con las ultimas 4 velas cerradas de la ventana:
+#   Down: las 3 ultimas cierran abajo del objetivo; el techo de las 2 ultimas no pasa el de las 2 anteriores; ninguna de las 3
+#         ultimas sube mas de 0.03% sobre el objetivo; el rango de las 4 es de 3x el normal o menos; el piso (minimo) tocado 2+
+#         veces (a 0.02% o 15% del rango normal) -> 'COMPRESION' Down. Si despues una vela cierra abajo del piso ->
+#         'COMPRESION + RUPTURA' Down (la entrada fuerte). Una de cada por ventana. Up al reves (piso mas alto, techo tocado).
+$script:comp = $null; $script:compVista = 0; $script:compHecho = @{}
+function Compresion-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 66 -or $script:strike -le 0 -or -not $script:m) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:compVista) { return @() }
+    $script:compVista = $tv
+    $tk = $script:m.ticker; $ini = ([DateTimeOffset]$script:cierreU).ToUnixTimeSeconds() - 900; $K = $script:strike
+    $out = @(); $b = $v[-2]
+    # ruptura de una compresion ya vista en esta ventana
+    $cp = $script:comp
+    if ($cp -and $cp.Tk -eq $tk -and -not $script:compHecho.ContainsKey("$tk|rup")) {
+        $bC = [double]$b[4]
+        if (($cp.Lado -eq 'Down' -and $bC -lt $cp.Nivel) -or ($cp.Lado -eq 'Up' -and $bC -gt $cp.Nivel)) {
+            $script:compHecho["$tk|rup"] = 1
+            $out += [pscustomobject]@{ S = 'COMPRESION + RUPTURA'; Lado = $cp.Lado; Min = 20; Max = 85; Det = "cerro {0} rompiendo el {1} {2} (objetivo {3})" -f (F $bC '0'), $(if ($cp.Lado -eq 'Down') { 'piso' } else { 'techo' }), (F $cp.Nivel '0'), (F $K '0') }
+        }
+    }
+    $w4 = @($v[($v.Count - 5)..($v.Count - 2)]); if ([long]$w4[0][0] -lt $ini) { return $out }   # 4 cerradas dentro de la ventana
+    $H = [double[]]@($w4 | ForEach-Object { [double]$_[2] }); $L = [double[]]@($w4 | ForEach-Object { [double]$_[1] }); $C = [double[]]@($w4 | ForEach-Object { [double]$_[4] })
+    $rr = [double[]]@(for ($j = $v.Count - 66; $j -lt $v.Count - 6; $j++) { [double]$v[$j][2] - [double]$v[$j][1] }); [array]::Sort($rr); $md = $rr[30]
+    $maxH = ($H | Measure-Object -Maximum).Maximum; $minL = ($L | Measure-Object -Minimum).Minimum
+    if ($md -le 0 -or ($maxH - $minL) -gt 3 * $md) { return $out }
+    $tol = [Math]::Max($K * 0.0002, 0.15 * $md)
+    foreach ($lado in 'Down', 'Up') {
+        if ($script:compHecho.ContainsKey("$tk|$lado")) { continue }
+        if ($lado -eq 'Down') {
+            $ok = $C[1] -lt $K -and $C[2] -lt $K -and $C[3] -lt $K -and [Math]::Max($H[2], $H[3]) -le [Math]::Max($H[0], $H[1]) -and [Math]::Max([Math]::Max($H[1], $H[2]), $H[3]) -le $K * 1.0003
+            $nivel = $minL; $toques = @($L | Where-Object { $_ -le $minL + $tol }).Count
+        } else {
+            $ok = $C[1] -gt $K -and $C[2] -gt $K -and $C[3] -gt $K -and [Math]::Min($L[2], $L[3]) -ge [Math]::Min($L[0], $L[1]) -and [Math]::Min([Math]::Min($L[1], $L[2]), $L[3]) -ge $K * 0.9997
+            $nivel = $maxH; $toques = @($H | Where-Object { $_ -ge $maxH - $tol }).Count
+        }
+        if ($ok -and $toques -ge 2) {
+            $script:compHecho["$tk|$lado"] = 1; $script:comp = [pscustomobject]@{ Tk = $tk; Lado = $lado; Nivel = $nivel }
+            $out += [pscustomobject]@{ S = 'COMPRESION'; Lado = $lado; Min = 20; Max = 85; Det = "4 velas {0} del objetivo {1} con {2} {3} tocado {4} veces" -f $(if ($lado -eq 'Down') { 'abajo' } else { 'arriba' }), (F $K '0'), $(if ($lado -eq 'Down') { 'piso' } else { 'techo' }), (F $nivel '0'), $toques }
+        }
+    }
+    $out
+}
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -400,7 +450,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar)
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
     $bg = $script:bang
     if ($bg -and (((Get-Date) - $bg.T).TotalMinutes -gt 20 -or $(if ($bg.Dir -eq 1) { $script:spot -gt $bg.Ext * 1.0005 } else { $script:spot -lt $bg.Ext * 0.9995 }))) { $script:bang = $null; $bg = $null }
@@ -464,14 +514,16 @@ while ((Get-Date) -lt $fin) {
             if ($bid -ge 70 -and -not $p.B70) { $p.B70 = $bid }; if ($bid -ge 75 -and -not $p.B75) { $p.B75 = $bid }; if ($bid -ge 80 -and -not $p.B80) { $p.B80 = $bid }
             $neto = $bid - (ComOrden $p.N $bid) / $p.N * 100   # lo que deja vender, en centavos por contrato
             $mot = $null
-            if ($p.Regla -eq 'JAK ZONA' -and $p.Zona -gt 0 -and $bid -gt 0) {
+            if ($p.Regla -like 'JAK ZONA*' -and $p.Zona -gt 0 -and $bid -gt 0) {
                 $rompe = if ($p.ZArriba) { ($p.Zona - $script:spot) / $p.Zona -ge 0.0005 } else { ($script:spot - $p.Zona) / $p.Zona -ge 0.0005 }
                 if ($rompe) { $mot = 'stop: el spot rompio la zona' }
             }
             # 7/12 7:04 pm (OK de Zalo via Z cerebro): la toma exige bid >= max(70c, entrada + 15c); con 2 min o menos, entrada + 10c.
+            # 7/12 7:15 pm: segun la confianza (como JAR): fuerte vende desde max(75c, entrada + 15c); floja desde max(65c, entrada + 10c).
+            # Ultimos 2 min: max(65c, entrada + 10c) para las dos.
             # Antes vendia a 70c algo comprado a 69c (-$0.27 con comision).
-            $minToma = [Math]::Max(70.0, $p.P + $(if ($segR -le 120) { 10 } else { 15 }))
-            if (-not $mot -and $bid -ge $minToma -and $neto -ge $justo - 3) { $mot = 'toma: bid 70+ y 15c+ sobre la entrada (10c+ al final)' }
+            $minToma = if ($segR -le 120 -or -not $p.Fuerte) { [Math]::Max(65.0, $p.P + 10) } else { [Math]::Max(75.0, $p.P + 15) }
+            if (-not $mot -and $bid -ge $minToma -and $neto -ge $justo - 3) { $mot = $(if ($p.Fuerte -and $segR -gt 120) { 'toma fuerte: bid 75+ y 15c+ sobre la entrada' } else { 'toma floja o final: bid 65+ y 10c+ sobre la entrada' }) }
             if (-not $mot -and $bid -gt 0 -and $neto -ge $justo + 3) { $mot = 'el bid paga mas que aguantar' }
             if (-not $mot -and $segR -le 120 -and $bid -ge 50 -and $bid -lt 70 -and $neto -ge $justo - 1) { $mot = 'ultimos 2 min, tierra de nadie' }
             if ($mot) { Cerrar $bid $mot $true }
@@ -500,7 +552,8 @@ while ((Get-Date) -lt $fin) {
                     $vc = $script:velas1; $okVela = $false
                     if ($vc.Count -ge 2) { $u = $vc[-2]; $okVela = if ($lado -eq 'Up') { [double]$u[4] -gt [double]$u[3] -and $script:spot -gt [double]$u[4] } else { [double]$u[4] -lt [double]$u[3] -and $script:spot -lt [double]$u[4] } }
                     if ($ask -ge 38 -and $ask -le 48 -and $segR -ge 300 -and $okVela -and $justo -ge $ask - 3) {
-                        Comprar 'JAK ZONA' $lado ("rebote en {0} {1}, vela 1 min a favor" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0')) $t.Z $t.Arriba
+                        $fu = $justo -ge $ask + 3   # fuerte: el valor justo ademas lo respalda
+                        Comprar $(if ($fu) { 'JAK ZONA fuerte' } else { 'JAK ZONA floja' }) $lado ("rebote en {0} {1} y vela 1 min a favor" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0')) $t.Z $t.Arriba $fu
                     }
                 }
             }
@@ -509,7 +562,7 @@ while ((Get-Date) -lt $fin) {
                 foreach ($lado in 'Up', 'Down') {
                     $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
                     $justo = if ($lado -eq 'Up') { $fUp } else { 100 - $fUp }
-                    if ($ask -ge 20 -and $ask -le 80 -and $justo - $ask -ge 8) { $script:fairLado = $justo; Comprar 'ADELANTO' $lado ("valor justo {0}c vs ask {1}c (atraso {2} s)" -f (F $justo '0'), (F $ask '0'), (F $script:atraso '0')) 0 $false; break }
+                    if ($ask -ge 20 -and $ask -le 80 -and $justo - $ask -ge 8) { $script:fairLado = $justo; $fu = $justo - $ask -ge 12; Comprar $(if ($fu) { 'ADELANTO fuerte' } else { 'ADELANTO floja' }) $lado ("valor justo {0}c vs ask {1}c (atraso {2} s)" -f (F $justo '0'), (F $ask '0'), (F $script:atraso '0')) 0 $false $fu; break }
                 }
             }
         }
