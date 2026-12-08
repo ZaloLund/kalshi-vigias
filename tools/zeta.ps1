@@ -243,6 +243,23 @@ function Medir-Sesgo([string]$tk) {
 # cuando hubiera salido cada forma: fijo a 75c, stop en el bid de 30c o 25c, stop si el spot rompe la zona (la de las velas de
 # 15 min/1 h mas cercana del lado a favor) y trailing (llego a 65c y bajo 10c). Si nunca salio, aguanta al cierre.
 # Registro: registros/sombra_salidas.csv (_c = bid de salida, _s = segundos desde la entrada). Resumen en kalshi_zeta.ps1.
+# SALIDA POR INTENTOS FALLIDOS (7/12, Zalo 7:45-8:00 pm: Up a 33c, vendio a 47c porque «intentaba subir pero no llegaba»; termino
+# Down). Si estas en Up y las 2 ultimas velas de 1 min cerradas despues de entrar tienen mecha de arriba >= cuerpo (y mecha > 0)
+# y la segunda no hace nuevo maximo (tolerancia 0.01%) -> vender al bid. Down al reves (mechas abajo, sin nuevo minimo).
+# Caso de hoy: 7:47 y 7:48 (techos 47,136 y 47,122) -> salia al cerrar 7:48, antes de la roja grande de 7:50.
+# Se anota para SALIDAS EN SOMBRA (sombra_salidas_mecha.csv) y para las compras de Zeta (zeta_salida_mecha.csv); Zeta no la usa todavia.
+function Mechas-Fallidas([string]$lado, [datetime]$desde) {
+    $v = $script:velas1; if ($v.Count -lt 3) { return $false }
+    $c1 = $v[-3]; $c2 = $v[-2]
+    if ([long]$c1[0] + 60 -le ([DateTimeOffset]$desde.ToUniversalTime()).ToUnixTimeSeconds()) { return $false }   # las 2 cerraron despues de entrar
+    foreach ($c in $c1, $c2) {
+        $o = [double]$c[3]; $cl = [double]$c[4]; $cu = [Math]::Abs($cl - $o)
+        $me = if ($lado -eq 'Up') { [double]$c[2] - [Math]::Max($o, $cl) } else { [Math]::Min($o, $cl) - [double]$c[1] }
+        if ($me -le 0 -or $me -lt $cu) { return $false }
+    }
+    if ($lado -eq 'Up') { [double]$c2[2] -le [double]$c1[2] * 1.0001 } else { [double]$c2[1] -ge [double]$c1[1] * 0.9999 }
+}
+$script:ssMecha = @{}; $fSSM = Join-Path $reg 'sombra_salidas_mecha.csv'; $fZM = Join-Path $reg 'zeta_salida_mecha.csv'
 $script:ss = New-Object System.Collections.Generic.List[object]; $script:ssHecho = @{}
 $fSS = Join-Path $reg 'sombra_salidas.csv'
 $ssKeys = 'f75', 's30', 's25', 'zona', 'trail'
@@ -259,6 +276,7 @@ function Salidas-Sombra([double]$segR, [bool]$todas) {
         $rompe = $e.Zona -gt 0 -and $(if ($e.Lado -eq 'Up') { $script:spot -lt $e.Zona * (1 - 0.0005) } else { $script:spot -gt $e.Zona * (1 + 0.0005) })
         $ev = @{ f75 = ($bid -ge 75); s30 = ($bid -gt 0 -and $bid -le 30); s25 = ($bid -gt 0 -and $bid -le 25); zona = $rompe; trail = ($e.Max -ge 65 -and $bid -le $e.Max - 10) }
         foreach ($k in $ssKeys) { if ($ev[$k] -and -not $e.C.ContainsKey($k)) { $e.C[$k] = $bid; $e.S[$k] = $sec } }
+        if ($bid -gt 0 -and -not $script:ssMecha.ContainsKey($e.Clave) -and (Mechas-Fallidas $e.Lado $e.T)) { $script:ssMecha[$e.Clave] = 1; Anotar $fSSM 'clave,mecha_c,mecha_s' @($e.Clave, (F $bid '0.0'), (F $sec '0')) }
     }
     if ($todas -or $segR -lt 120) { return }
     foreach ($lado in 'Up', 'Down') {
@@ -575,6 +593,8 @@ while ((Get-Date) -lt $fin) {
             if (-not $mot -and $bid -ge $minToma -and $neto -ge $justo - 3) { $mot = $(if ($p.Fuerte -and $segR -gt 120) { 'toma fuerte: bid 75+ y 15c+ sobre la entrada' } else { 'toma floja o final: bid 65+ y 10c+ sobre la entrada' }) }
             if (-not $mot -and $bid -gt 0 -and $neto -ge $justo + 3) { $mot = 'el bid paga mas que aguantar' }
             if (-not $mot -and $segR -le 120 -and $bid -ge 50 -and $bid -lt 70 -and $neto -ge $justo - 1) { $mot = 'ultimos 2 min, tierra de nadie' }
+            # salida por intentos fallidos: solo se anota (en sombra) para comparar con lo que hizo Zeta
+            if ($bid -gt 0 -and -not $p.Mecha -and (Mechas-Fallidas $p.Lado ([datetime]::ParseExact($p.Clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv)))) { $p | Add-Member -Force Mecha $true; Anotar $fZM 'clave,mecha_c,min_rest' @($p.Clave, (F $bid '0.0'), (F $script:minRest '0.0')) }
             if ($mot) { Cerrar $bid $mot $true }
             else { Guardar-Abierta }
         }
