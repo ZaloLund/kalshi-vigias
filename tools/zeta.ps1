@@ -244,7 +244,7 @@ function Medir-Sesgo([string]$tk) {
 # 15 min/1 h mas cercana del lado a favor) y trailing (llego a 65c y bajo 10c). Si nunca salio, aguanta al cierre.
 # Registro: registros/sombra_salidas.csv (_c = bid de salida, _s = segundos desde la entrada). Resumen en kalshi_zeta.ps1.
 # SALIDA POR INTENTOS FALLIDOS (7/12, Zalo 7:45-8:00 pm: Up a 33c, vendio a 47c porque «intentaba subir pero no llegaba»; termino
-# Down). Si estas en Up y las 2 ultimas velas de 1 min cerradas despues de entrar tienen mecha de arriba >= cuerpo (y mecha > 0)
+# Down). Si estas en Up y las 2 ultimas velas de 1 min cerradas despues de entrar tienen mecha de arriba >= cuerpo y >= la de abajo
 # y la segunda no hace nuevo maximo (tolerancia 0.01%) -> vender al bid. Down al reves (mechas abajo, sin nuevo minimo).
 # Caso de hoy: 7:47 y 7:48 (techos 47,136 y 47,122) -> salia al cerrar 7:48, antes de la roja grande de 7:50.
 # Se anota para SALIDAS EN SOMBRA (sombra_salidas_mecha.csv) y para las compras de Zeta (zeta_salida_mecha.csv); Zeta no la usa todavia.
@@ -255,7 +255,8 @@ function Mechas-Fallidas([string]$lado, [datetime]$desde) {
     foreach ($c in $c1, $c2) {
         $o = [double]$c[3]; $cl = [double]$c[4]; $cu = [Math]::Abs($cl - $o)
         $me = if ($lado -eq 'Up') { [double]$c[2] - [Math]::Max($o, $cl) } else { [Math]::Min($o, $cl) - [double]$c[1] }
-        if ($me -le 0 -or $me -lt $cu) { return $false }
+        $otra = if ($lado -eq 'Up') { [Math]::Min($o, $cl) - [double]$c[1] } else { [double]$c[2] - [Math]::Max($o, $cl) }   # la mecha en contra tiene que ser la mas larga (si no, es indecision pareja)
+        if ($me -le 0 -or $me -lt $cu -or $me -lt $otra) { return $false }
     }
     if ($lado -eq 'Up') { [double]$c2[2] -le [double]$c1[2] * 1.0001 } else { [double]$c2[1] -ge [double]$c1[1] * 0.9999 }
 }
