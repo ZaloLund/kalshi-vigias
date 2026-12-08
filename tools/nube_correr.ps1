@@ -29,6 +29,8 @@ function Guardar([string]$msg) {
 $comunes = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\kalshi_vigia.ps1', '-Continuo', '-DejarDormir', '-Segundos', '2', '-MaxMinutos', "$Minutos")
 $pN = Start-Process powershell -ArgumentList $comunes -NoNewWindow -PassThru -RedirectStandardOutput "vigia_near.out" -RedirectStandardError "vigia_near.err"
 $pB = Start-Process powershell -ArgumentList ($comunes + @('-Moneda', 'BTC', '-SoloTren')) -NoNewWindow -PassThru -RedirectStandardOutput "vigia_btc.out" -RedirectStandardError "vigia_btc.err"
+# ZETA (7/12): el bot de BTC con plata de mentira, en su propia vuelta de ~1 s (libro real + spot). Ver tools\zeta.ps1.
+$pZ = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\zeta.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "zeta.out" -RedirectStandardError "zeta.err"
 Write-Output "Vigias prendidos a las $(Get-Date -Format 'HH:mm') (hora de Los Angeles), por $Minutos min."
 
 $fin = (Get-Date).AddMinutes($Minutos + 2)
@@ -41,7 +43,7 @@ while ((Get-Date) -lt $fin -and -not ($pN.HasExited -and $pB.HasExited)) {
     }
     Guardar "practica: datos de la nube $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 }
-foreach ($p in $pN, $pB) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+foreach ($p in $pN, $pB, $pZ) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
 
 # Los registros segundo a segundo de esta corrida van a registros/logs (uno por corrida, para medir estrategias despues)
 $sello = Get-Date -Format 'yyyy-MM-dd_HHmm'
@@ -55,6 +57,8 @@ foreach ($m in 'near', 'btc') {   # libro real cada vuelta (7/12)
     $lb = Join-Path $reg "libro_${m}_log.csv"
     if (Test-Path $lb) { Move-Item $lb (Join-Path $reg "logs\${sello}_libro_${m}.csv") -Force }
 }
+$lz = Join-Path $reg "zeta_seg_log.csv"   # Zeta: libro + spot + valor justo cada ~1 s
+if (Test-Path $lz) { Move-Item $lz (Join-Path $reg "logs\${sello}_zeta.csv") -Force }
 Guardar "practica: fin de corrida $sello"
-foreach ($f in 'vigia_near.err', 'vigia_btc.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
+foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
 Write-Output "Listo."

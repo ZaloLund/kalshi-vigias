@@ -348,6 +348,7 @@ function Revisar-Realista([string]$tkActual) {
     }
 }
 function Realista-Comprar([string]$tk, [string]$regla, [string]$lado, [double]$askSenal, [double]$minRest) {
+    return   # 7/12: Zeta REALISTA quedo en $0 y la reemplaza la Zeta definitiva (tools\zeta.ps1, $50 de mentira). SOMBRA LIBRO sigue.
     if ($Moneda -ne 'BTC') { return }
     $e = $script:stats["BTC|$regla"]
     if (-not (($e -and $e.estado -eq 'PROBADA') -or $regla -in 'ADELANTO 0.08', 'ADELANTO 0.12')) { return }

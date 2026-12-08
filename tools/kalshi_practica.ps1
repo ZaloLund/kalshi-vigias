@@ -1,4 +1,4 @@
-﻿# kalshi_practica.ps1 - Resumen del BOT DE PRACTICA (pedido de Zalo, 1/12). Plata de MENTIRA: nunca compra de verdad.
+# kalshi_practica.ps1 - Resumen del BOT DE PRACTICA (pedido de Zalo, 1/12). Plata de MENTIRA: nunca compra de verdad.
 # Los vigias anotan en registros\practica_compras.csv una "compra" de 1 contrato ($1 si gana) por cada regla que salta
 # (1 por ventana, regla y lado), al precio de compra real de ese segundo. Esta tool busca el resultado oficial de cada
 # ventana en la API publica de Kalshi y muestra, por regla, cuanto habria ganado o perdido (con y sin comision).
@@ -107,7 +107,8 @@ function Veredicto([double[]]$v) {
 $periodo = if ($Dias -gt 0) { "ultimos $Dias dia(s)" } else { "desde el inicio ($($compras[0].T.ToString('d MMM', $inv)))" }
 "=== BOT DE PRACTICA (plata de mentira, 1 contrato por senal) - $periodo ==="
 # MODO REALISTA (6/12): una linea con la banca aparte de $40 (detalle: tools\kalshi_realista.ps1)
-if (-not $Archivo) { try { & (Join-Path $PSScriptRoot 'kalshi_realista.ps1') -Dias $Dias -Resumen } catch { "REALISTA: no se pudo leer ($($_.Exception.Message))" } }
+if (-not $Archivo) { try { & (Join-Path $PSScriptRoot 'kalshi_zeta.ps1') -Dias $Dias -Resumen   # ZETA definitiva (7/12)
+& (Join-Path $PSScriptRoot 'kalshi_realista.ps1') -Dias $Dias -Resumen } catch { "REALISTA: no se pudo leer ($($_.Exception.Message))" } }
 ""
 # ---------- RESULTADO POR DIA (3/12) ----------
 # Todas las operaciones cerradas: compras al cierre + scalping, CON comision. Banca de $50 que sube o baja con cada una.

@@ -1,0 +1,310 @@
+# zeta.ps1 - ZETA (version definitiva, 7/12; OK de Zalo via Z cerebro): el bot de BTC 15 min con PLATA DE MENTIRA.
+# Nunca manda una orden real ni toca una cuenta: solo lee datos publicos (libro de Kalshi y spot de Coinbase) y anota.
+#
+# Cada ~1 s lee el LIBRO REAL de Kalshi (/orderbook: ask para comprar, bid para vender; nunca /markets) y el spot de BTC.
+# Si el libro tiene mas de 5 s, no opera. Banca de mentira de $50 (recarga 7/12), 1/4 de la banca por compra.
+#
+# VALOR JUSTO: chance de que gane Up segun el spot = Normal(z), z = distancia% al objetivo / (volatilidad de 1 min * raiz(min
+#   que faltan)). Es la misma cuenta de la tabla medida de 60 dias (tabla_prob_btc.csv) y la normal la sigue de cerca.
+# ATRASO: Kalshi reacciona tarde al spot. Cada minuto se mide en vivo cuantos segundos tarda el libro en seguir al spot.
+#   Se entra solo si el libro TODAVIA no se movio (el ask esta por debajo del valor justo); si ya se movio, no se entra.
+# ENTRADAS:
+#   JAK ZONA  (el metodo de JAR/JAK, «good entry»): el lado cuesta 38-48c; el spot rebota en una zona de soporte/demanda de
+#             las velas de 15 min / 1 h a favor de ese lado; la ultima vela de 1 min lo confirma; 5+ min al cierre; y el
+#             libro no se adelanto (valor justo >= ask - 3).
+#   ADELANTO  (lo que ya tenia Zeta, ahora con el libro real): el spot se movio y el libro quedo atrasado: valor justo
+#             8c+ arriba del ask, ask 20-80c, 3+ min al cierre.
+# SALIDA (cada vuelta; regla de oro: sin senal clara, lo que pierda menos):
+#   - vender si el bid (menos la comision) ya vale tanto como aguantar (valor justo); con bid 70c+ se vende salvo que el spot
+#     siga empujando (valor justo 3c+ arriba del bid) -> aguanta al cierre.
+#   - JAK ZONA: si el spot rompe la zona en contra, corta al bid (stop).
+#   - ultimos 2 min con bid 50-70c (tierra de nadie): vende si aguantar no vale mas.
+# EN SOMBRA, por cada compra: que hubiera dado vender fijo a 70, 75 u 80c, o aguantar siempre.
+# Registros: registros/zeta_operaciones.csv, zeta_cierres.csv, zeta_abierta.csv; cada vuelta registros/zeta_seg_log.csv.
+# Aviso al celu SOLO al cerrar: «✅ Zeta · regla · LADO · +$x · banca $y».
+param([int]$Minutos = 340, [double]$Segundos = 1, [switch]$SinCelular)
+$ErrorActionPreference = 'Stop'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$kalshi = 'https://api.elections.kalshi.com/trade-api/v2'
+$h = @{ 'User-Agent' = 'vigia-script' }
+$reg = Join-Path (Split-Path $PSScriptRoot -Parent) 'registros'
+$fOps = Join-Path $reg 'zeta_operaciones.csv'; $fCie = Join-Path $reg 'zeta_cierres.csv'; $fAb = Join-Path $reg 'zeta_abierta.csv'; $fSeg = Join-Path $reg 'zeta_seg_log.csv'; $fBan = Join-Path $reg 'zeta_banca.csv'
+$BANCA_INI = 50.0
+function F([double]$x, [string]$f = '0.00') { $x.ToString($f, $inv) }
+function Ahora { (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv) }
+function ComOrden([int]$n, [double]$c) { if ($n -le 0 -or $c -le 0 -or $c -ge 100) { return 0 }; $q = $c / 100; [Math]::Ceiling(7 * $n * $q * (1 - $q) - 1e-9) / 100 }   # dolares
+function Phi([double]$x) {   # normal acumulada (Abramowitz-Stegun)
+    $t = 1 / (1 + 0.2316419 * [Math]::Abs($x)); $d = 0.3989422804 * [Math]::Exp(-$x * $x / 2)
+    $p = $d * $t * (0.3193815 + $t * (-0.3565638 + $t * (1.781478 + $t * (-1.821256 + $t * 1.330274))))
+    if ($x -ge 0) { 1 - $p } else { $p }
+}
+function Celular([string]$texto) {
+    Write-Output "  [zeta] celular: $texto"
+    if ($SinCelular) { return }
+    try {
+        $tf = Join-Path $reg '.ntfy_topic'; if (-not (Test-Path $tf)) { return }
+        $topic = (Get-Content $tf -Raw).Trim()
+        Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$topic" -Body ([Text.Encoding]::UTF8.GetBytes($texto)) -TimeoutSec 5 -Headers @{ 'Title' = 'Zeta (BTC)'; 'Priority' = 'default'; 'Tags' = 'moneybag' } | Out-Null
+    } catch { }
+}
+function Anotar([string]$f, [string]$cab, [object[]]$v) {
+    if (-not (Test-Path $f)) { Add-Content $f $cab -Encoding UTF8 }
+    Add-Content $f (($v | ForEach-Object { "$_" }) -join ',') -Encoding UTF8
+}
+
+# --- banca y compra abierta de corridas anteriores ---
+$script:banca = $BANCA_INI
+if (Test-Path $fBan) { $ult = Import-Csv $fBan | Select-Object -Last 1; if ($ult) { $script:banca = [double]::Parse($ult.banca_usd, $inv) } }
+function Guardar-Banca([string]$que) { Anotar $fBan 'hora,banca_usd,que' @((Ahora), (F $script:banca), $que) }
+$script:pos = $null
+if (Test-Path $fAb) {
+    $a = Import-Csv $fAb | Select-Object -First 1
+    if ($a) { $script:pos = [pscustomobject]@{ Clave = $a.clave; Tk = $a.ticker; Regla = $a.regla; Lado = $a.lado; P = [double]::Parse($a.entrada_c, $inv); N = [int]$a.contratos
+        Com = [double]::Parse($a.comision_usd, $inv); Zona = [double]::Parse($a.zona, $inv); ZArriba = ($a.zona_arriba -eq '1'); Cierre = [datetime]::Parse($a.cierre_utc, $inv).ToUniversalTime()
+        B70 = [double]::Parse($a.b70, $inv); B75 = [double]::Parse($a.b75, $inv); B80 = [double]::Parse($a.b80, $inv) } }
+}
+function Guardar-Abierta {
+    $cab = 'clave,ticker,regla,lado,entrada_c,contratos,comision_usd,zona,zona_arriba,cierre_utc,b70,b75,b80'
+    Set-Content $fAb $cab -Encoding UTF8   # sin compra abierta queda solo el encabezado (git no ve archivos borrados con registros/*.csv)
+    $p = $script:pos; if (-not $p) { return }
+    Remove-Item $fAb -Force
+    Anotar $fAb 'clave,ticker,regla,lado,entrada_c,contratos,comision_usd,zona,zona_arriba,cierre_utc,b70,b75,b80' @($p.Clave, $p.Tk, $p.Regla, $p.Lado, (F $p.P '0.0'), $p.N, (F $p.Com), (F $p.Zona), $(if ($p.ZArriba) { 1 } else { 0 }), $p.Cierre.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), (F $p.B70 '0.0'), (F $p.B75 '0.0'), (F $p.B80 '0.0'))
+}
+$script:somb = New-Object System.Collections.Generic.List[object]   # compras ya cerradas que siguen midiendo la sombra hasta el cierre
+function Cerrar([double]$salida, [string]$motivo, [bool]$vendida) {
+    # $salida en centavos: bid de venta, o 100/0 al cierre de la ventana
+    $p = $script:pos; $n = $p.N
+    $comV = if ($vendida) { ComOrden $n $salida } else { 0 }
+    $neto = $n * ($salida - $p.P) / 100 - $p.Com - $comV
+    $script:banca = [Math]::Round($script:banca + $n * $salida / 100 - $comV, 4); Guardar-Banca "$(if ($vendida) { 'venta' } else { 'cierre' }) $($p.Tk)"
+    Anotar $fOps 'hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd' @((Ahora), $p.Tk, $p.Regla, $p.Lado, $(if ($vendida) { 'venta' } else { 'cierre' }), (F $salida '0.0'), $n, (F $comV), $motivo, (F $script:fairLado '0.0'), (F $script:spot), (F $script:atraso '0.0'), (F $script:minRest '0.0'), (F $script:banca))
+    $p | Add-Member -Force Salida $salida; $p | Add-Member -Force Neto $neto; $p | Add-Member -Force Motivo $motivo; $p | Add-Member -Force BancaD $script:banca
+    $script:somb.Add($p)
+    $ic = if ($neto -ge 0) { '✅' } else { '❌' }
+    $sg = if ($neto -ge 0) { '+' } else { '-' }
+    Celular ("{0} Zeta · {1} · {2} · {3}`${4} · banca `${5}" -f $ic, $p.Regla, $p.Lado.ToUpper(), $sg, (F ([Math]::Abs($neto))), (F $script:banca))
+    $script:pos = $null; Guardar-Abierta
+}
+# Sombra: despues de vender se sigue mirando el bid hasta el cierre (vender fijo a 70/75/80 = el bid de la primera vez que
+# llego). La fila de zeta_cierres.csv se escribe al cerrar la ventana; el resumen calcula fijo 70/75/80 y aguantar con el resultado.
+function Sombra-Seguir([bool]$todas) {
+    foreach ($p in $script:somb.ToArray()) {
+        if (-not $todas -and $script:libro -and $p.Tk -eq $script:libro.Tk) {
+            $bid = if ($p.Lado -eq 'Up') { $script:libro.UpBid } else { $script:libro.DnBid }
+            if ($bid -ge 70 -and -not $p.B70) { $p.B70 = $bid }; if ($bid -ge 75 -and -not $p.B75) { $p.B75 = $bid }; if ($bid -ge 80 -and -not $p.B80) { $p.B80 = $bid }
+            continue
+        }
+        Anotar $fCie 'clave,ticker,regla,lado,entrada_c,contratos,comision_entrada_usd,salida_c,neto_usd,banca_usd,motivo_salida,b70_c,b75_c,b80_c,hora_cierre' @($p.Clave, $p.Tk, $p.Regla, $p.Lado, (F $p.P '0.00'), $p.N, (F $p.Com), (F $p.Salida '0.0'), (F $p.Neto), (F $p.BancaD), $p.Motivo, (F $p.B70 '0.0'), (F $p.B75 '0.0'), (F $p.B80 '0.0'), (Ahora))
+        $script:somb.Remove($p) | Out-Null
+    }
+}
+$script:resT = [datetime]::MinValue
+function Resultado([string]$tk) {
+    if (((Get-Date) - $script:resT).TotalSeconds -lt 10) { return $null }
+    $script:resT = Get-Date
+    try { $r = (Invoke-RestMethod "$kalshi/markets/$tk" -Headers $h -TimeoutSec 5).market.result; if ($r -in 'yes', 'no') { return $r } } catch { }
+    $null
+}
+
+# --- mercado, libro, spot ---
+$script:m = $null; $script:strike = 0; $script:cierreU = [datetime]::MinValue; $script:desf = 0.0
+function Mercado {
+    $r = Invoke-RestMethod "$kalshi/markets?series_ticker=KXBTC15M&status=open&limit=5" -Headers $h -TimeoutSec 5
+    $mm = $r.markets | Sort-Object { [datetime]$_.close_time } | Select-Object -First 1
+    $script:m = $mm; $script:strike = [double]$mm.floor_strike; $script:cierreU = ([datetime]$mm.close_time).ToUniversalTime()
+    $script:entradasV = 0; $script:toque = $null
+    # desfase Coinbase vs indice de Kalshi: ultima ventana liquidada (valor final vs vela de Coinbase de ese minuto)
+    try {
+        $s = (Invoke-RestMethod "$kalshi/markets?series_ticker=KXBTC15M&status=settled&limit=1" -Headers $h -TimeoutSec 5).markets[0]
+        $fin = ([datetime]$s.close_time).ToUniversalTime(); $ini = $fin.AddSeconds(-60)
+        $raw = Invoke-RestMethod "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=$($ini.ToString('yyyy-MM-ddTHH:mm:ssZ'))&end=$($fin.ToString('yyyy-MM-ddTHH:mm:ssZ'))" -Headers $h -TimeoutSec 5
+        $v = @($raw | ForEach-Object { , $_ }) | Select-Object -Last 1
+        $cb = ([double]$v[3] + [double]$v[4]) / 2
+        $d = ([double]::Parse($s.expiration_value, $inv) - $cb) / $cb
+        if ([Math]::Abs($d) -lt 0.002) { $script:desf = $d }
+    } catch { }
+}
+function Libro {
+    $t0 = Get-Date
+    $ob = (Invoke-RestMethod "$kalshi/markets/$($script:m.ticker)/orderbook?depth=10" -Headers $h -TimeoutSec 3).orderbook_fp
+    $lv = { param($l) @(@($l) | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ P = [double]::Parse($_[0], $inv) * 100; Q = [double]::Parse($_[1], $inv) } } | Sort-Object P -Descending) }
+    $y = & $lv $ob.yes_dollars; $n = & $lv $ob.no_dollars
+    $script:libro = [pscustomobject]@{ T = $t0.AddSeconds(((Get-Date) - $t0).TotalSeconds / 2); Tk = $script:m.ticker
+        UpBid = $(if ($y.Count) { $y[0].P } else { 0 }); DnBid = $(if ($n.Count) { $n[0].P } else { 0 })
+        UpBids = $y; DnBids = $n }
+    $script:libro | Add-Member UpAsk $(if ($n.Count) { 100 - $n[0].P } else { 100 })
+    $script:libro | Add-Member DnAsk $(if ($y.Count) { 100 - $y[0].P } else { 100 })
+}
+function Spot { [double]::Parse((Invoke-RestMethod 'https://api.exchange.coinbase.com/products/BTC-USD/ticker' -Headers $h -TimeoutSec 3).price, $inv) }
+
+# --- volatilidad, velas de 1 min y zonas ---
+$script:sd1 = 0.05; $script:velas1 = @(); $script:velasT = [datetime]::MinValue; $script:zonas = @(); $script:zonasT = [datetime]::MinValue
+function Velas {
+    if (((Get-Date) - $script:velasT).TotalSeconds -ge 30) {
+        $script:velasT = Get-Date
+        try {
+            $raw = Invoke-RestMethod 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60' -Headers $h -TimeoutSec 5
+            $v = @($raw | ForEach-Object { , $_ } | Sort-Object { [long]$_[0] })   # viejas primero; [t, low, high, open, close, vol]
+            $script:velas1 = $v
+            $ret = for ($j = $v.Count - 61; $j -lt $v.Count - 1; $j++) { ([double]$v[$j + 1][4] - [double]$v[$j][4]) / [double]$v[$j][4] * 100 }
+            $mu = ($ret | Measure-Object -Average).Average
+            $sd = [Math]::Sqrt((($ret | ForEach-Object { ($_ - $mu) * ($_ - $mu) }) | Measure-Object -Average).Average)
+            if ($sd -gt 0) { $script:sd1 = $sd }
+        } catch { }
+    }
+    if (((Get-Date) - $script:zonasT).TotalMinutes -ge 5) {
+        $script:zonasT = Get-Date
+        try {
+            $niv = @(); $ref = 0
+            foreach ($g in 900, 3600) {
+                $raw = Invoke-RestMethod "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=$g" -Headers $h -TimeoutSec 5
+                $v = @($raw | ForEach-Object { , $_ } | Sort-Object { [long]$_[0] })
+                for ($i = 2; $i -lt $v.Count - 2; $i++) {
+                    $hi = [double]$v[$i][2]; $lo = [double]$v[$i][1]; $esH = $true; $esL = $true
+                    foreach ($j in ($i - 2), ($i - 1), ($i + 1), ($i + 2)) { if ([double]$v[$j][2] -ge $hi) { $esH = $false }; if ([double]$v[$j][1] -le $lo) { $esL = $false } }
+                    if ($esH) { $niv += $hi }; if ($esL) { $niv += $lo }
+                }
+                $ref = [double]$v[-1][4]
+            }
+            $z = @(); foreach ($n in ($niv | Where-Object { [Math]::Abs($_ - $ref) / $ref -le 0.015 } | Sort-Object)) { if (-not $z.Count -or ($n - $z[-1]) / $n -gt 0.0005) { $z += $n } }
+            $script:zonas = $z
+        } catch { }
+    }
+}
+function Justo([double]$spot, [double]$segR) {   # chance de Up en centavos
+    if ($script:strike -le 0) { return -1 }
+    $d = ($spot * (1 + $script:desf) - $script:strike) / $script:strike * 100
+    $min = [Math]::Max($segR / 60, 0.02)
+    [Math]::Min(99.5, [Math]::Max(0.5, 100 * (Phi ($d / ($script:sd1 * [Math]::Sqrt($min))))))
+}
+
+# --- atraso en vivo: cuantos segundos tarda el medio del libro en seguir al valor justo ---
+$hist = New-Object System.Collections.Generic.List[object]
+$script:atraso = 0; $script:atrasoT = Get-Date
+function Medir-Atraso {
+    if (((Get-Date) - $script:atrasoT).TotalSeconds -lt 60) { return }
+    $script:atrasoT = Get-Date
+    $x = @($hist | Where-Object { $_.Tk -eq $script:m.ticker -and $_.Mid -gt 3 -and $_.Mid -lt 97 -and $_.Justo -ge 0 }); if ($x.Count -lt 120) { return }
+    $dt = ($x[-1].T - $x[0].T).TotalSeconds / ($x.Count - 1); if ($dt -le 0) { return }
+    $mejor = -2; $mejorL = 0
+    for ($L = 0; $L -le [int](20 / $dt); $L++) {
+        $a = New-Object System.Collections.Generic.List[double]; $b = New-Object System.Collections.Generic.List[double]
+        for ($i = $L + 3; $i -lt $x.Count; $i++) { $a.Add($x[$i - $L].Justo - $x[$i - $L - 3].Justo); $b.Add($x[$i].Mid - $x[$i - 3].Mid) }
+        if ($a.Count -lt 60) { continue }
+        $ma = ($a | Measure-Object -Average).Average; $mb = ($b | Measure-Object -Average).Average
+        $sab = 0; $saa = 0; $sbb = 0; for ($k = 0; $k -lt $a.Count; $k++) { $sab += ($a[$k] - $ma) * ($b[$k] - $mb); $saa += ($a[$k] - $ma) * ($a[$k] - $ma); $sbb += ($b[$k] - $mb) * ($b[$k] - $mb) }
+        if ($saa -gt 0 -and $sbb -gt 0) { $c = $sab / [Math]::Sqrt($saa * $sbb); if ($c -gt $mejor) { $mejor = $c; $mejorL = $L } }
+    }
+    $script:atraso = [Math]::Round($mejorL * $dt, 1)
+}
+
+# --- comprar al libro real (asks = 100 - bids del otro lado), hasta 1c mas caro que el mejor ask ---
+function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, [bool]$zArriba) {
+    $lb = $script:libro
+    $niveles = if ($lado -eq 'Up') { $lb.DnBids } else { $lb.UpBids }
+    if (-not $niveles.Count) { return }
+    $best = 100 - $niveles[0].P; $plata = $script:banca / 4; $n = 0; $costo = 0.0
+    foreach ($l in $niveles) {
+        $pr = 100 - $l.P; if ($pr -gt $best + 1) { break }
+        $q = [Math]::Min([Math]::Floor($l.Q), [Math]::Floor(($plata - $costo - (ComOrden ($n + 1) $pr)) / ($pr / 100)))
+        if ($q -le 0) { break }
+        $n += $q; $costo += $q * $pr / 100
+    }
+    $n = [int]$n; if ($n -lt 1) { return }
+    $prom = $costo / $n * 100; $com = ComOrden $n $prom
+    if ($costo + $com -gt $script:banca) { return }
+    $script:banca = [Math]::Round($script:banca - $costo - $com, 4); Guardar-Banca "compra $($script:m.ticker)"
+    $clave = "$(Ahora)|$($script:m.ticker)|$regla|$lado"
+    $script:pos = [pscustomobject]@{ Clave = $clave; Tk = $script:m.ticker; Regla = $regla; Lado = $lado; P = [Math]::Round($prom, 2); N = $n; Com = $com; Zona = $zona; ZArriba = $zArriba; Cierre = $script:cierreU; B70 = 0.0; B75 = 0.0; B80 = 0.0 }
+    $script:entradasV++
+    Guardar-Abierta
+    Anotar $fOps 'hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd' @((Ahora), $script:m.ticker, $regla, $lado, 'compra', (F $prom '0.0'), $n, (F $com), $motivo, (F $script:fairLado '0.0'), (F $script:spot), (F $script:atraso '0.0'), (F $script:minRest '0.0'), (F $script:banca))
+    Write-Output "  [zeta] COMPRA $regla $lado $n a $(F $prom '0.0')c ($motivo) banca `$$(F $script:banca)"
+}
+
+# --- vuelta principal ---
+$fin = (Get-Date).AddMinutes($Minutos)
+Write-Output "Zeta prendida $(Get-Date -Format 'HH:mm') por $Minutos min, banca `$$(F $script:banca)$(if ($script:pos) { ", compra abierta $($script:pos.Tk)" })"
+
+while ((Get-Date) -lt $fin) {
+    $t0 = Get-Date
+    try {
+        $ahoraU = (Get-Date).ToUniversalTime()
+        if (-not $script:m -or $ahoraU -ge $script:cierreU) { Mercado; if ($ahoraU -ge $script:cierreU) { Start-Sleep 2 }; continue }
+        if ($script:strike -le 0) { $script:m = $null; Start-Sleep 2; continue }
+        Libro; $script:spot = Spot; Velas
+        $segR = ($script:cierreU - $ahoraU).TotalSeconds; $script:minRest = $segR / 60
+        $fUp = Justo $script:spot $segR
+        $lb = $script:libro; $mid = ($lb.UpBid + $lb.UpAsk) / 2
+        $hist.Add([pscustomobject]@{ T = Get-Date; Tk = $lb.Tk; Spot = $script:spot; Mid = $mid; Justo = $fUp })
+        while ($hist.Count -gt 0 -and ((Get-Date) - $hist[0].T).TotalMinutes -gt 10) { $hist.RemoveAt(0) }
+        Medir-Atraso
+        Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca))
+        $fresco = ((Get-Date) - $lb.T).TotalSeconds -le 5
+
+        # compra abierta de una ventana ya cerrada: se liquida con el resultado de Kalshi
+        if ($script:pos -and $script:pos.Tk -ne $lb.Tk) {
+            $r = Resultado $script:pos.Tk
+            if ($r) { $g = ($r -eq 'yes') -eq ($script:pos.Lado -eq 'Up'); $script:fairLado = 0; Cerrar $(if ($g) { 100 } else { 0 }) $(if ($g) { 'cierre: gano' } else { 'cierre: perdio' }) $false }
+        }
+        # --- SALIDA ---
+        elseif ($script:pos -and $fresco) {
+            $p = $script:pos
+            $bid = if ($p.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
+            $justo = if ($p.Lado -eq 'Up') { $fUp } else { 100 - $fUp }; $script:fairLado = $justo
+            if ($bid -ge 70 -and -not $p.B70) { $p.B70 = $bid }; if ($bid -ge 75 -and -not $p.B75) { $p.B75 = $bid }; if ($bid -ge 80 -and -not $p.B80) { $p.B80 = $bid }
+            $neto = $bid - (ComOrden $p.N $bid) / $p.N * 100   # lo que deja vender, en centavos por contrato
+            $mot = $null
+            if ($p.Regla -eq 'JAK ZONA' -and $p.Zona -gt 0 -and $bid -gt 0) {
+                $rompe = if ($p.ZArriba) { ($p.Zona - $script:spot) / $p.Zona -ge 0.0005 } else { ($script:spot - $p.Zona) / $p.Zona -ge 0.0005 }
+                if ($rompe) { $mot = 'stop: el spot rompio la zona' }
+            }
+            if (-not $mot -and $bid -ge 70 -and $neto -ge $justo - 3) { $mot = 'toma: bid 70+ y aguantar no vale mas' }
+            if (-not $mot -and $bid -gt 0 -and $neto -ge $justo + 3) { $mot = 'el bid paga mas que aguantar' }
+            if (-not $mot -and $segR -le 120 -and $bid -ge 50 -and $bid -lt 70 -and $neto -ge $justo - 1) { $mot = 'ultimos 2 min, tierra de nadie' }
+            if ($mot) { Cerrar $bid $mot $true }
+            else { Guardar-Abierta }
+        }
+        # --- ENTRADA ---
+        if (-not $script:pos -and $fresco -and $script:banca -ge 1 -and $script:entradasV -lt 2 -and $fUp -ge 0) {
+            # toque y rebote en una zona (como JAR FLIP/LOCK), con la ultima vela de 1 min a favor
+            $t = $script:toque
+            if ($t -and ((Get-Date) - $t.T).TotalSeconds -gt 60) { $t = $null; $script:toque = $null }
+            if (-not $t) {
+                foreach ($z in $script:zonas) {
+                    if ([Math]::Abs($script:spot - $z) / $z -le 0.0003) {
+                        $prev = $hist | Where-Object { ((Get-Date) - $_.T).TotalSeconds -ge 15 } | Select-Object -Last 1
+                        if ($prev -and [Math]::Abs($prev.Spot - $z) / $z -gt 0.0003) { $script:toque = [pscustomobject]@{ T = Get-Date; Z = $z; Arriba = ($prev.Spot -gt $z) } }
+                        break
+                    }
+                }
+            } else {
+                $reb = if ($t.Arriba) { ($script:spot - $t.Z) / $t.Z -ge 0.0004 } else { ($t.Z - $script:spot) / $t.Z -ge 0.0004 }
+                if ($reb) {
+                    $script:toque = $null
+                    $lado = if ($t.Arriba) { 'Up' } else { 'Down' }
+                    $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+                    $justo = if ($lado -eq 'Up') { $fUp } else { 100 - $fUp }; $script:fairLado = $justo
+                    $vc = $script:velas1; $okVela = $false
+                    if ($vc.Count -ge 2) { $u = $vc[-2]; $okVela = if ($lado -eq 'Up') { [double]$u[4] -gt [double]$u[3] -and $script:spot -gt [double]$u[4] } else { [double]$u[4] -lt [double]$u[3] -and $script:spot -lt [double]$u[4] } }
+                    if ($ask -ge 38 -and $ask -le 48 -and $segR -ge 300 -and $okVela -and $justo -ge $ask - 3) {
+                        Comprar 'JAK ZONA' $lado ("rebote en {0} {1}, vela 1 min a favor" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0')) $t.Z $t.Arriba
+                    }
+                }
+            }
+            # ADELANTO: el spot ya se movio y el libro todavia no (atraso medido en vivo)
+            if (-not $script:pos -and $segR -ge 180) {
+                foreach ($lado in 'Up', 'Down') {
+                    $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+                    $justo = if ($lado -eq 'Up') { $fUp } else { 100 - $fUp }
+                    if ($ask -ge 20 -and $ask -le 80 -and $justo - $ask -ge 8) { $script:fairLado = $justo; Comprar 'ADELANTO' $lado ("valor justo {0}c vs ask {1}c (atraso {2} s)" -f (F $justo '0'), (F $ask '0'), (F $script:atraso '0')) 0 $false; break }
+                }
+            }
+        }
+        Sombra-Seguir $false
+    } catch { Write-Output "  [zeta] error: $($_.Exception.Message)" }
+    $espera = $Segundos - ((Get-Date) - $t0).TotalSeconds
+    if ($espera -gt 0) { Start-Sleep -Milliseconds ([int]($espera * 1000)) }
+}
+Guardar-Abierta; Sombra-Seguir $true
+Write-Output "Zeta apagada $(Get-Date -Format 'HH:mm'), banca `$$(F $script:banca)"

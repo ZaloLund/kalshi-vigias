@@ -8,6 +8,7 @@
 # Uso: powershell -ExecutionPolicy Bypass -File tools\kalshi_realista.ps1 [-Dias 1] [-Resumen]   (-Resumen = 1 linea)
 
 param([int]$Dias = 0, [switch]$Resumen)
+if (-not $Resumen) { & (Join-Path $PSScriptRoot 'kalshi_zeta.ps1') -Dias $Dias; "" }   # ZETA definitiva (7/12) arriba de todo
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $reg = Join-Path (Split-Path $PSScriptRoot -Parent) "registros"

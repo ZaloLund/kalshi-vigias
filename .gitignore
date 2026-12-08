@@ -6,3 +6,4 @@ registros/vigia_*_log.csv
 registros/*.tmp
 registros/poly_*_log.csv
 registros/libro_*_log.csv
+registros/zeta_seg_log.csv
