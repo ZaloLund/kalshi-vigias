@@ -15,14 +15,21 @@ function Guardar([string]$msg) {
     # registros/*.csv incluye practica_realista.csv (MODO REALISTA, 6/12) y practica_confianza.csv
     git add registros/*.csv registros/logs 2>$null
     git diff --cached --quiet
-    if ($LASTEXITCODE -ne 0) {
-        git commit -q -m $msg
-        for ($i = 0; $i -lt 3; $i++) {
-            git pull -q --rebase -X theirs origin main
-            git push -q origin HEAD:main
-            if ($LASTEXITCODE -eq 0) { break }
-            Start-Sleep 10
-        }
+    if ($LASTEXITCODE -ne 0) { git commit -q -m $msg }
+    # 7/12: merge en vez de rebase. El rebase reescribia los CSV que los vigias tienen abiertos
+    # ("unable to unlink ... could not detach HEAD") y git quedaba trabado el resto de la corrida (se perdieron los datos de 4-6 pm).
+    # El merge solo toca lo que cambio en origin (tools/), y ante choque gana lo de la nube (-X ours).
+    # Se sube siempre (aunque no haya commit nuevo) para no dejar varado un commit de una vuelta que fallo.
+    for ($i = 0; $i -lt 3; $i++) {
+        if ((Test-Path .git\rebase-merge) -or (Test-Path .git\rebase-apply)) { git rebase --abort 2>$null }
+        if (Test-Path .git\MERGE_HEAD) { git merge --abort 2>$null }
+        git checkout -q HEAD -- . ':(exclude)registros' 2>$null   # lo que fuera de registros/ quedo a medias de una vuelta fallida
+        git fetch -q origin main
+        git merge -q --no-edit -X ours origin/main
+        if ($LASTEXITCODE -ne 0) { git merge --abort 2>$null }
+        git push -q origin HEAD:main
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep 10
     }
 }
 
