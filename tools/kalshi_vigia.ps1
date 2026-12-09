@@ -52,6 +52,8 @@ $log = Join-Path (Split-Path $PSScriptRoot -Parent) "registros\vigia_$($Moneda.T
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 
 function F([double]$x, [string]$fmt) { $x.ToString($fmt, $inv) }
+# 9/12: Coinbase SIN start/end devuelve una copia cacheada de 3-5 min de atraso; siempre pedir las velas con start/end (UTC).
+function Url-Velas([string]$prod, [int]$g) { $f = [DateTimeOffset]::UtcNow; "https://api.exchange.coinbase.com/products/$prod/candles?granularity=$g&start=$($f.AddSeconds(-$g * 290).ToString('yyyy-MM-ddTHH:mm:ssZ', $inv))&end=$($f.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv))" }
 function Pct([double]$x) { ($(if ($x -ge 0) { "+" } else { "" })) + (F $x "0.000") + "%" }
 function Hora { (Get-Date).ToString("h:mm:ss tt", $inv) }
 
@@ -592,7 +594,7 @@ function Jar-Zonas {
     try {
         $niv = @()
         foreach ($g in 900, 3600) {
-            $raw = Invoke-RestMethod "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=$g" -Headers $h -TimeoutSec 5
+            $raw = Invoke-RestMethod (Url-Velas 'BTC-USD' $g) -Headers $h -TimeoutSec 5
             $v = @($raw | ForEach-Object { ,$_ } | Sort-Object { [long]$_[0] })   # viejas primero; [t, low, high, open, close, vol]
             for ($i = 2; $i -lt $v.Count - 2; $i++) {
                 $hi = [double]$v[$i][2]; $lo = [double]$v[$i][1]; $esH = $true; $esL = $true
@@ -717,7 +719,7 @@ $btcHist = New-Object System.Collections.Generic.List[object]
 $nearHist = New-Object System.Collections.Generic.List[object]
 # Arranque con memoria (29/11): se cargan los ultimos 5 min de BTC desde las velas, asi un reinicio no deja ciego al vigia
 try {
-    $velasB = Invoke-RestMethod "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60" -Headers $h -TimeoutSec 5
+    $velasB = Invoke-RestMethod (Url-Velas 'BTC-USD' 60) -Headers $h -TimeoutSec 5
     foreach ($vb in ($velasB[5..1])) {
         $btcHist.Add([pscustomobject]@{ T = [DateTimeOffset]::FromUnixTimeSeconds([long]$vb[0] + 60).LocalDateTime; P = [double]$vb[4] })
     }
@@ -947,7 +949,7 @@ while ((Get-Date) -lt $limite) {
 
         # Velas cada 15 s (cambian por minuto): asi cada vuelta es mas rapida (29/11)
         if (-not $script:velasT -or ($ahora - $script:velasT).TotalSeconds -ge 15) {
-            $script:velas = Invoke-RestMethod "https://api.exchange.coinbase.com/products/$Moneda-USD/candles?granularity=60" -Headers $h -TimeoutSec 5
+            $script:velas = Invoke-RestMethod (Url-Velas "$Moneda-USD" 60) -Headers $h -TimeoutSec 5
             $script:velasT = $ahora
             # Velocidad actual para CHANCE DE VOLTEAR: desvio de retornos de 1 min (ultimos 15 y 60), la mayor, por raiz(seg)
             try {

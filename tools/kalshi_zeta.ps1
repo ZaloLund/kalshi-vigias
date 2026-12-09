@@ -25,6 +25,9 @@ if (Test-Path $fB) { $u = Import-Csv $fB | Select-Object -Last 1; if ($u) { $ban
 # 8/12 (OK de Zalo): en vivo solo ESTILO ZALO, RECHAZO MECHA e INDECISION (minuto 2-10, light 1/8); banca recargada a $50.
 # Lo cerrado antes de la recarga sale como "(antes del 8/12)" y la linea de arriba cuenta solo desde la recarga.
 $RECARGA = $null; if (Test-Path $fB) { $rc = Import-Csv $fB | Where-Object que -eq 'recarga 8/12' | Select-Object -First 1; if ($rc) { $RECARGA = [datetime]::ParseExact($rc.hora, 'yyyy-MM-dd HH:mm:ss', $inv) } }
+# 9/12: hasta la corrida de las 11:30 am LA (036e68d) las velas de Coinbase llegaban 3-5 min tarde (copia cacheada, sin start/end).
+# Todo lo que sale de velas (senales en sombra, ESTILO ZALO, entradas en vivo) se muestra tambien SOLO desde esa hora, para no mezclar.
+$VELAS_OK = [datetime]'2026-12-09 11:30'
 $abierta = $null; $fA = Join-Path $reg 'zeta_abierta.csv'
 if (Test-Path $fA) { $abierta = Import-Csv $fA | Select-Object -First 1 }
 $fC = Join-Path $reg 'zeta_cierres.csv'
@@ -132,6 +135,9 @@ if (Test-Path $fV) {
             $x = @($g.Group)
             "{0,-28} n={1,3} | ask prom {2,4}c | gana al cierre {3,3}% | llega a 75c {4,3}% | aguantar {5,7} | fijo 75 {6,7} | vende con vela contraria {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con')
         }
+        $xo = @($vv | Where-Object { $_.Hora -ge $VELAS_OK })
+        "Solo con velas al dia (desde el {0}; antes llegaban 3-5 min tarde): {1} entradas" -f $VELAS_OK.ToString('d/M h:mm tt', $inv), $xo.Count
+        foreach ($g in ($xo | Group-Object S | Sort-Object Name)) { $x = @($g.Group); "  {0,-28} n={1,3} | gana al cierre {2,3}% | llega a 75c {3,3}% | aguantar {4,7} | fijo 75 {5,7} | vela contraria {6,7}" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con') }
         # SUBIDON EN EL PISO (practica de Zalo 10:30): salidas de la idea (vender a 70, 75 o 90, aguantar, o cuando se rompe el piso)
         $x = @($vv | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' })
         if ($x.Count) { "  SUBIDON EN EL PISO: llega a 70c {0}%, 75c {1}%, 90c {2}% | fijo 70 {3} | fijo 75 {4} | fijo 90 {5} | aguantar {6} | zona rota {7}" -f [Math]::Round(@($x | Where-Object { $_.Mx -ge 70 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.Mx -ge 75 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.Mx -ge 90 }).Count / $x.Count * 100), (& $avg $x 'F70'), (& $avg $x 'F75'), (& $avg $x 'F90'), (& $avg $x 'Agu'), (& $avg $x 'Zr') }
@@ -202,6 +208,8 @@ if (Test-Path $fEZ) {
         }
         $xv = @($ez | Where-Object { $_.TieneV -and $null -ne $_.Agu })
         if ($xv.Count) { "  variantes del corte (mismas {0} compras, c por compra): actual {1} | corte 20 {2} | sin corte, zona rota {3} | solo vela en contra {4} | aguantar siempre {5}" -f $xv.Count, (& $pr $xv), (($xv | Measure-Object V20 -Average).Average).ToString('+0.0;-0.0', $inv), (($xv | Measure-Object VZ -Average).Average).ToString('+0.0;-0.0', $inv), (($xv | Measure-Object VV -Average).Average).ToString('+0.0;-0.0', $inv), (($xv | Measure-Object Agu -Average).Average).ToString('+0.0;-0.0', $inv) }
+        $xo = @($ez | Where-Object { $_.Hora -ge $VELAS_OK }); $go = @($xo | Where-Object { $_.C -gt 0 })
+        "  solo con velas al dia (desde el {0}): {1} compras | ganadas {2} | promedio {3} | neto {4}" -f $VELAS_OK.ToString('d/M h:mm tt', $inv), $xo.Count, $go.Count, (& $pr $xo), $(if ($xo.Count) { & $pl (($xo | Measure-Object Usd -Sum).Sum) } else { '-' })
         if ($ez.Count -lt 100) { "(veredicto con 100: van $($ez.Count))" }
     }
 }
