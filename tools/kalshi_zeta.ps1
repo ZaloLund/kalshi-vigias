@@ -41,7 +41,7 @@ if (Test-Path $fC) {
         $hc = [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv); $antes = $hc -lt $CAMBIO
         $antes8 = (-not $RECARGA) -or [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -lt $RECARGA   # por la hora de COMPRA (la fila se escribe al final de la ventana)
         $k0 = ($_.clave.Split('|')[0..1] -join '|'); $tr = if ($mrC.ContainsKey($k0)) { $tq = 15 - $mrC[$k0]; if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' } } else { '?' }
-        [pscustomobject]@{ Tramo = $tr; Nuevo = -not $antes8; Regla = $_.regla + $(if ($antes) { ' (antes del 7/12)' } elseif ($antes8) { ' (antes del 8/12)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
+        [pscustomobject]@{ Tramo = $tr; Nuevo = -not $antes8; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Regla = $_.regla + $(if ($antes) { ' (antes del 7/12)' } elseif ($antes8) { ' (antes del 8/12)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
             B70 = (& $D $_.b70_c); B75 = (& $D $_.b75_c); B80 = (& $D $_.b80_c)
             F70 = (& $alt (& $D $_.b70_c)); F75 = (& $alt (& $D $_.b75_c)); F80 = (& $alt (& $D $_.b80_c)); FP = $(if ($zp.ContainsKey($_.clave)) { & $alt $zp[$_.clave] } else { & $D $_.neto_usd }); FM = $(if ($zm.ContainsKey($_.clave)) { & $alt $zm[$_.clave] } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }); Agu = $(if ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }) }
     })
@@ -114,7 +114,7 @@ if (Test-Path $fV) {
     $sz = @{}; $fSZ0 = Join-Path $reg 'sombra_subidon_zona.csv'; if (Test-Path $fSZ0) { foreach ($o in (Import-Csv $fSZ0)) { $sz[$o.clave] = & $D $o.zona_c } }   # 7/12: zona rota del SUBIDON EN EL PISO
     $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
     $filas = @(Get-Content $fV -Encoding UTF8 | Select-Object -Skip 1 | Where-Object { $_ } | ForEach-Object { $x = $_.Split(','); if ($x.Count -gt 13) { $x = @($x[0..3]) + @(($x[4..($x.Count - 9)] -join ';')) + @($x[($x.Count - 8)..($x.Count - 1)]) }; $x -join ',' })   # 7/12: filas viejas con coma en el detalle
-    $vv = @($filas | ConvertFrom-Csv -Header clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s | Where-Object { $_.senal -ne 'PRUEBA' -and ($_.senal -like 'ADELANTO*' -or $_.senal -like 'COMPRESION*' -or $_.senal -eq 'ROCKET + DIP (en el dip)' -or [double]::Parse($_.ask_c, $inv) -le 60) -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+    $vv = @($filas | ConvertFrom-Csv -Header clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s | Where-Object { $_.senal -ne 'PRUEBA' -and ($_.senal -like 'ADELANTO*' -or $_.senal -like 'APERTURA*' -or $_.senal -like 'COMPRESION*' -or $_.senal -eq 'ROCKET + DIP (en el dip)' -or [double]::Parse($_.ask_c, $inv) -le 60) -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $r = Resultado $_.ticker; if (-not $r) { return }
         $P = & $D $_.ask_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }; $comE = & $Cc $P
         $agu = $fin - $P - $comE
@@ -123,7 +123,7 @@ if (Test-Path $fV) {
         $tr = $($tq = 15 - (& $D $_.min_rest); if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' })
         $mxb = & $D $_.max_bid_c; $fx = { param($t) if ($mxb -ge $t) { $t - $P - $comE - (& $Cc $t) } else { $agu } }
         $zr = if ($sz.ContainsKey($_.clave)) { $b = $sz[$_.clave]; $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) } else { $agu }
-        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
+        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
     })
     if ($vv.Count) {
         ""; "=== SENALES DE VELAS EN SOMBRA (Zalo): {0} entradas al libro real (c por contrato, con comisiones) ===" -f $vv.Count
@@ -133,7 +133,7 @@ if (Test-Path $fV) {
             "{0,-28} n={1,3} | ask prom {2,4}c | gana al cierre {3,3}% | llega a 75c {4,3}% | aguantar {5,7} | fijo 75 {6,7} | vende con vela contraria {7,7}" -f $g.Name, $x.Count, (($x | Measure-Object P -Average).Average).ToString('0', $inv), [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con')
         }
         # SUBIDON EN EL PISO (practica de Zalo 10:30): salidas de la idea (vender a 70, 75 o 90, aguantar, o cuando se rompe el piso)
-        $x = @($vv | Where-Object S -eq 'SUBIDON EN EL PISO')
+        $x = @($vv | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' })
         if ($x.Count) { "  SUBIDON EN EL PISO: llega a 70c {0}%, 75c {1}%, 90c {2}% | fijo 70 {3} | fijo 75 {4} | fijo 90 {5} | aguantar {6} | zona rota {7}" -f [Math]::Round(@($x | Where-Object { $_.Mx -ge 70 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.Mx -ge 75 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.Mx -ge 90 }).Count / $x.Count * 100), (& $avg $x 'F70'), (& $avg $x 'F75'), (& $avg $x 'F90'), (& $avg $x 'Agu'), (& $avg $x 'Zr') }
         $faltan = @($vv | Group-Object S | Where-Object { $_.Count -lt 100 }); if ($faltan.Count) { "(veredicto con 100 por senal: " + (($faltan | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + ")" }
         # 7/12 (dato del Discord: JAR «nunca hace la call tan temprano, espera a ver un poco»): las mismas entradas segun el minuto de la ventana
@@ -187,7 +187,7 @@ if (Test-Path $fEZ) {
         if ($_.salida_c) { $b = & $D $_.salida_c; $c = $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) }
         else { $r = Resultado $_.ticker; if (-not $r) { return }; $c = $(if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }) - $P - $comE }
         $n = [Math]::Floor($banca / 8 / ($P / 100))
-        [pscustomobject]@{ Tipo = $_.tipo; Motivo = $_.motivo; C = $c; Usd = $n * $c / 100 }
+        [pscustomobject]@{ P = $P; Tipo = $_.tipo; Motivo = $_.motivo; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); C = $c; Usd = $n * $c / 100 }
     })
     if ($ez.Count) {
         $g = @($ez | Where-Object { $_.C -gt 0 }); $p = @($ez | Where-Object { $_.C -le 0 })
@@ -198,5 +198,49 @@ if (Test-Path $fEZ) {
             foreach ($gr in ($ez | Group-Object $k | Sort-Object Name)) { $x = @($gr.Group); "  {0,-28} n={1,3} | ganadas {2,3}% | promedio {3,7} | neto {4}" -f $gr.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.C -gt 0 }).Count / $x.Count * 100), (& $pr $x), (& $pl (($x | Measure-Object Usd -Sum).Sum)) }
         }
         if ($ez.Count -lt 100) { "(veredicto con 100: van $($ez.Count))" }
+    }
+}
+
+# VENTANAS DE LA FED (8/12, idea de los TikToks): la decision de tasas mueve BTC distinto. Esas ventanas se miran aparte
+# (siguen contando en los totales de arriba). Hora de Los Angeles; el anuncio del 9/12 es ~11 am (a confirmar).
+$FED = @(@{ Nombre = 'Fed 9/12'; Ini = [datetime]'2026-12-09 10:45'; Fin = [datetime]'2026-12-09 12:15' })
+$enFed = { param($t) foreach ($e in $FED) { if ($t -ge $e.Ini -and $t -lt $e.Fin) { return $e.Nombre } }; $null }
+$fv1 = @($vv | Where-Object { & $enFed $_.Hora }); $fv2 = @($ez | Where-Object { & $enFed $_.Hora }); $fv3 = @($rows | Where-Object { & $enFed $_.Hora })
+if ($fv1.Count -or $fv2.Count -or $fv3.Count) {
+    ""; "=== VENTANAS DE LA FED (" + (($FED | ForEach-Object { "$($_.Nombre) $($_.Ini.ToString('HH:mm'))-$($_.Fin.ToString('HH:mm'))" }) -join ', ') + "): aparte, tambien cuentan arriba ==="
+    if ($fv1.Count) { "  senales de velas: n={0} | gana al cierre {1}% | aguantar {2} | fijo 75 {3}" -f $fv1.Count, [Math]::Round(@($fv1 | Where-Object Gana).Count / $fv1.Count * 100), (& $avg $fv1 'Agu'), (& $avg $fv1 'F75') }
+    if ($fv2.Count) { "  estilo Zalo (sombra): n={0} | ganadas {1}% | promedio {2}c" -f $fv2.Count, [Math]::Round(@($fv2 | Where-Object { $_.C -gt 0 }).Count / $fv2.Count * 100), (($fv2 | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) }
+    if ($fv3.Count) { "  Zeta en vivo: {0} operaciones | aciertos {1}% | neto {2}" -f $fv3.Count, [Math]::Round(@($fv3 | Where-Object { $_.Neto -gt 0 }).Count / $fv3.Count * 100), (& $pl (($fv3 | Measure-Object Neto -Sum).Sum)) }
+}
+
+# RIESGO DE RUINA (8/12, idea de los TikToks; con 1/4 la banca se vacio): Monte Carlo de la banca de $50 con las compras reales
+# de cada estrategia (se sortean con reposicion). Por compra se arriesga una fraccion fija de la banca; ruina = banca < $5.
+# Ganancia por $ arriesgado de cada compra = neto en c por contrato / precio de entrada. 2000 corridas de 100 compras.
+if (-not ('ZetaRuina' -as [type])) {
+    Add-Type -TypeDefinition @'
+public static class ZetaRuina {
+    public static double[] Correr(double[] r, double f, int compras, int corridas, int semilla) {
+        var rnd = new System.Random(semilla); int ruina = 0; var fin = new double[corridas];
+        for (int k = 0; k < corridas; k++) {
+            double b = 50;
+            for (int i = 0; i < compras; i++) { b += b * f * r[rnd.Next(r.Length)]; if (b < 5) { ruina++; break; } }
+            fin[k] = b;
+        }
+        System.Array.Sort(fin);
+        return new double[] { (double)ruina / corridas, fin[corridas / 2] };
+    }
+}
+'@
+}
+$sets = [ordered]@{}
+foreach ($g in ($rows | Group-Object { ($_.Regla -replace ' \(antes del .*\)$', '') -replace ' (floja|fuerte)$', '' })) { $x = @($g.Group | Where-Object { $_.P -gt 0 -and $_.N -gt 0 }); if ($x.Count -ge 5) { $sets["Zeta: $($g.Name)"] = [double[]]@($x | ForEach-Object { $_.Neto / ($_.N * $_.P / 100) }) } }
+foreach ($g in ($vv | Group-Object S)) { $x = @($g.Group | Where-Object { $_.P -gt 0 }); if ($x.Count -ge 5) { $sets["vela: $($g.Name) (aguantar)"] = [double[]]@($x | ForEach-Object { $_.Agu / $_.P }) } }
+if ($ez.Count -ge 5) { $sets['ESTILO ZALO (sombra)'] = [double[]]@($ez | ForEach-Object { $_.C / $_.P }) }
+if ($sets.Count) {
+    ""; "=== RIESGO DE RUINA: banca `$50, 100 compras, 2000 corridas; ruina = menos de `$5 (muestras chicas: orientativo) ==="
+    "{0,-46} {1,4} | {2,-22} | {3,-22} | {4,-22}" -f 'estrategia', 'n', 'arriesga 1/4', 'arriesga 1/8', 'arriesga 1/16'
+    foreach ($k in $sets.Keys) {
+        $r = $sets[$k]; $c = foreach ($f in 0.25, 0.125, 0.0625) { $o = [ZetaRuina]::Correr($r, $f, 100, 2000, 7); "ruina {0,3}% mediana `${1,6}" -f [Math]::Round($o[0] * 100), $o[1].ToString('0', $inv) }
+        "{0,-46} {1,4} | {2,-22} | {3,-22} | {4,-22}" -f $k, $r.Count, $c[0], $c[1], $c[2]
     }
 }

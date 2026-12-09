@@ -480,6 +480,16 @@ function Compresion-Revisar {
 # y el cierre esta a $30 o menos del objetivo -> Up. Down al reves. Se anota si ese lado cuesta 10-35c. Zona = el piso de la vela:
 # si el spot lo rompe (0.05%) se anota el bid (sombra_subidon_zona.csv) para comparar con 70/75/90 y aguantar.
 $script:subVista = 0
+# Visitas previas a un nivel (piso si $piso, techo si no) entre las velas $i0..$i1: tramos de velas seguidas que lo tocaron
+# (a 0.02% o 25% del rango normal). 0 = es la primera visita.
+function Visitas([double]$nivel, [bool]$piso, [int]$i0, [int]$i1, [double]$md) {
+    $v = $script:velas1; $tol = [Math]::Max($nivel * 0.0002, 0.25 * $md); $n = 0; $antes = $false
+    for ($j = [Math]::Max(0, $i0); $j -le $i1; $j++) {
+        $toca = if ($piso) { [Math]::Abs([double]$v[$j][1] - $nivel) -le $tol } else { [Math]::Abs([double]$v[$j][2] - $nivel) -le $tol }
+        if ($toca -and -not $antes) { $n++ }; $antes = $toca
+    }
+    $n
+}
 function Subidon-Revisar {
     $v = $script:velas1; if ($v.Count -lt 66 -or $script:strike -le 0 -or -not $script:m) { return @() }
     $tv = [long]$v[-2][0]; if ($tv -le $script:subVista) { return @() }
@@ -497,10 +507,64 @@ function Subidon-Revisar {
         if (($H - $C) / $rg -lt 0.6 -or $H -lt (($prev | ForEach-Object { [double]$_[2] } | Measure-Object -Maximum).Maximum)) { return @() }
         $lado = 'Down'; $zona = $H
     }
-    [pscustomobject]@{ S = 'SUBIDON EN EL PISO'; Lado = $lado; Min = 10; Max = 35; Zona = $zona
+    # 8/12 (TikToks, filtro PRIMERA VISITA): la primera vez que el precio toca un piso pesa; a la 2.a o 3.a suele atravesarlo.
+    $vis = Visitas $zona ($lado -eq 'Up') ($v.Count - 62) ($v.Count - 7) $md
+    [pscustomobject]@{ S = 'SUBIDON EN EL PISO' + $(if ($vis -eq 0) { ' (1.a visita)' } else { ' (2.a+ visita)' }); Lado = $lado; Min = 10; Max = 35; Zona = $zona
         Det = "vela {0} de `${1} ({2}x) en el {3} {4}; cierre a `${5} del objetivo" -f $(if ($lado -eq 'Up') { 'verde' } else { 'roja' }), (F $rg '0'), (F ($rg / $md) '0.0'), $(if ($lado -eq 'Up') { 'piso' } else { 'techo' }), (F $zona '0'), (F ($cAj - $K) '0') }
 }
 $fSZ = Join-Path $reg 'sombra_subidon_zona.csv'
+
+# 8/12 (ideas de 30 TikToks que mando Zalo; detalle en kalshi\notas\tiktoks-ideas-2026-12-08.md). En sombra, veredicto con 100.
+# RANGO DE APERTURA + VOLUMEN: maximo y minimo de BTC en los minutos 0-3 de la ventana (3 velas de 1 min). La primera vela
+# cerrada despues que cierra afuera del rango marca el lado (un ranking de 7 anios dice que opening range + momentum gana).
+#   volumen de la vela de ruptura >= 0.8x el promedio de 20  -> 'APERTURA: rompe con volumen' (sigue, mismo lado)
+#   volumen < 0.5x el promedio                               -> 'APERTURA: rompe sin volumen' (vuelve al rango: el otro lado)
+#   en el medio                                              -> 'APERTURA: rompe'
+# Una por ventana. Se anota con el lado a 10-85c (el momentum se paga caro; la sombra mide si queda ventaja).
+$script:apVista = 0; $script:apHecho = @{}
+function Apertura-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 30 -or -not $script:m) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:apVista) { return @() }
+    $script:apVista = $tv
+    $tk = $script:m.ticker; if ($script:apHecho.ContainsKey($tk)) { return @() }
+    $ini = ([DateTimeOffset]$script:cierreU).ToUnixTimeSeconds() - 900
+    if ($tv -lt $ini + 180) { return @() }
+    $or = @($v | Where-Object { [long]$_[0] -ge $ini -and [long]$_[0] -lt $ini + 180 }); if ($or.Count -lt 3) { return @() }
+    $hi = ($or | ForEach-Object { [double]$_[2] } | Measure-Object -Maximum).Maximum; $lo = ($or | ForEach-Object { [double]$_[1] } | Measure-Object -Minimum).Minimum
+    $b = $v[-2]; $C = [double]$b[4]; $vb = [double]$b[5]
+    $lado = if ($C -gt $hi) { 'Up' } elseif ($C -lt $lo) { 'Down' } else { $null }
+    if (-not $lado) { return @() }
+    $script:apHecho[$tk] = 1
+    $vm = (@($v[($v.Count - 22)..($v.Count - 3)]) | ForEach-Object { [double]$_[5] } | Measure-Object -Average).Average
+    $rat = if ($vm -gt 0) { $vb / $vm } else { 1 }
+    $otro = if ($lado -eq 'Up') { 'Down' } else { 'Up' }
+    $s, $l = if ($rat -ge 0.8) { 'APERTURA: rompe con volumen', $lado } elseif ($rat -lt 0.5) { 'APERTURA: rompe sin volumen', $otro } else { 'APERTURA: rompe', $lado }
+    [pscustomobject]@{ S = $s; Lado = $l; Min = 10; Max = 85; Det = "cerro {0} {1} del rango de apertura {2}-{3}; volumen {4}x el promedio" -f (F $C '0'), $(if ($lado -eq 'Up') { 'arriba' } else { 'abajo' }), (F $lo '0'), (F $hi '0'), (F $rat '0.00') }
+}
+# BART SIMPSON: subida (o bajada) vertical de 1-2 velas (>= 4x el rango normal), despues 3 a 8 velas planas arriba (cada una
+# <= 1.2x el normal, todas juntas <= 2x, sin devolver mas del 40% de la subida) y una vela que cierra abajo del piso plano ->
+# el otro lado (suele volver al inicio de la subida). Pariente de AGOTAMIENTO BANG. Lado a 20-60c.
+$script:bartVista = 0
+function Bart-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 75) { return @() }
+    $tv = [long]$v[-2][0]; if ($tv -le $script:bartVista) { return @() }
+    $script:bartVista = $tv
+    $ib = $v.Count - 2; $c = { param($i, $k) [double]$v[$i][$k] }   # 1 low, 2 high, 3 open, 4 close
+    $rr = [double[]]@(for ($j = $ib - 70; $j -lt $ib - 10; $j++) { (& $c $j 2) - (& $c $j 1) }); [array]::Sort($rr); $md = $rr[30]; if ($md -le 0) { return @() }
+    foreach ($k in 3..8) {
+        $f0 = $ib - $k; $f1 = $ib - 1
+        $fh = (@($f0..$f1) | ForEach-Object { & $c $_ 2 } | Measure-Object -Maximum).Maximum; $fl = (@($f0..$f1) | ForEach-Object { & $c $_ 1 } | Measure-Object -Minimum).Minimum
+        if ($fh - $fl -gt 2 * $md -or @($f0..$f1 | Where-Object { (& $c $_ 2) - (& $c $_ 1) -gt 1.2 * $md }).Count) { continue }
+        foreach ($ns in 1, 2) {
+            $s0 = $f0 - $ns; $mov = (& $c ($f0 - 1) 4) - (& $c $s0 3)
+            if ([Math]::Abs($mov) -lt 4 * $md) { continue }
+            $bC = & $c $ib 4
+            if ($mov -gt 0 -and $fl -ge (& $c $s0 3) + 0.6 * $mov -and $bC -lt $fl) { return [pscustomobject]@{ S = 'BART SIMPSON'; Lado = 'Down'; Det = "subida de `${0} en {1} vela(s), {2} planas arriba y rompe el piso {3}" -f (F $mov '0'), $ns, $k, (F $fl '0') } }
+            if ($mov -lt 0 -and $fh -le (& $c $s0 3) + 0.6 * $mov -and $bC -gt $fh) { return [pscustomobject]@{ S = 'BART SIMPSON'; Lado = 'Up'; Det = "bajada de `${0} en {1} vela(s), {2} planas abajo y rompe el techo {3}" -f (F (-$mov) '0'), $ns, $k, (F $fh '0') } }
+        }
+    }
+    @()
+}
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -520,7 +584,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar)
     $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
     $script:senVivo = @($sen)   # 8/12: Zeta en vivo compra RECHAZO MECHA e INDECISION
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
@@ -630,7 +694,7 @@ function Estilo-Zalo([double]$segR, [bool]$todas) {
         if ($rg -gt 0 -and $rr[30] -gt 0 -and $rg -ge 2 * $rr[30]) { if ($C -gt $O -and ($C - $L) / $rg -ge 0.6) { $fz = 1 } elseif ($C -lt $O -and ($H - $C) / $rg -ge 0.6) { $fz = -1 } }
     }
     $script:fzTick = $fz   # 8/12: Zeta en vivo corta ESTILO ZALO con la vela fuerte en contra
-    $sub = @($script:senTick | Where-Object { $_.S -eq 'SUBIDON EN EL PISO' }); $script:senTick = @()
+    $sub = @($script:senTick | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' }); $script:senTick = @()
     if ($p) {
         $bid = if ($p.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
         $contra = ($p.Lado -eq 'Up' -and $fz -eq -1) -or ($p.Lado -eq 'Down' -and $fz -eq 1)
@@ -777,7 +841,8 @@ while ((Get-Date) -lt $fin) {
                     if ($vc.Count -ge 2) { $u = $vc[-2]; $okVela = if ($lado -eq 'Up') { [double]$u[4] -gt [double]$u[3] -and $script:spot -gt [double]$u[4] } else { [double]$u[4] -lt [double]$u[3] -and $script:spot -lt [double]$u[4] } }
                     if ($ask -ge 38 -and $ask -le 48 -and $segR -ge 300 -and $okVela -and $justo -ge $ask - 3) {
                         $fu = $justo -ge $ask + 3   # fuerte: el valor justo ademas lo respalda
-                        Sombra-Vieja 'JAK ZONA (sombra)' $lado ("rebote en {0} {1} y vela 1 min a favor{2}" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0'), $(if ($fu) { '; fuerte' } else { '' })) $segR $fUp
+                        $vz = $script:velas1; $vis = 0; if ($vz.Count -ge 70) { $rz = [double[]]@(for ($j = $vz.Count - 62; $j -lt $vz.Count - 2; $j++) { [double]$vz[$j][2] - [double]$vz[$j][1] }); [array]::Sort($rz); $vis = Visitas $t.Z $t.Arriba ($vz.Count - 62) ($vz.Count - 4) $rz[30] }
+                        Sombra-Vieja $(if ($vis -eq 0) { 'JAK ZONA (sombra, 1.a visita)' } else { 'JAK ZONA (sombra, 2.a+ visita)' }) $lado ("rebote en {0} {1} y vela 1 min a favor{2}" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0'), $(if ($fu) { '; fuerte' } else { '' })) $segR $fUp
                     }
                 }
             }
