@@ -235,3 +235,7 @@
 2026-12-08 20:28:38,KXBTC15M-26DEC082315-15,ADELANTO floja,Down,cierre,0.0,2,0.00,cierre: perdio,0.0,47346.23,0.0,1.4,5.61
 2026-12-09 07:20:58,KXBTC15M-26DEC091030-30,RECHAZO MECHA,Up,compra,57.0,10,0.18,mecha abajo en 50340; siguiente verde,53.9,50552.17,0.0,9.0,44.12
 2026-12-09 07:30:15,KXBTC15M-26DEC091030-30,RECHAZO MECHA,Up,cierre,100.0,10,0.00,cierre: gano,0.0,50674.35,0.0,14.7,54.12
+2026-12-09 11:20:39,KXBTC15M-26DEC091430-30,ESTILO ZALO salto,Up,compra,56.0,12,0.21,estilo Zalo: salto a 56c; entrada 3 de la ventana,53.7,49719.06,0.0,9.3,47.19
+2026-12-09 11:21:10,KXBTC15M-26DEC091430-30,ESTILO ZALO salto,Up,venta,60.0,12,0.21,corte: vela fuerte en contra,59.2,49762.21,0.0,8.8,54.18
+2026-12-09 11:21:10,KXBTC15M-26DEC091430-30,ESTILO ZALO salto (flip),Down,compra,40.0,16,0.27,estilo Zalo: salto (flip) a 40c; entrada 4 de la ventana,40.8,49762.21,0.0,8.8,47.51
+2026-12-09 11:24:00,KXBTC15M-26DEC091430-30,ESTILO ZALO salto (flip),Down,venta,76.0,16,0.21,cash en el salto: bid 75+ y 15c+ sobre la entrada,69.4,49528.31,0.0,6.0,59.46
