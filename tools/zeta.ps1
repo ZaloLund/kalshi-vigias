@@ -2,7 +2,17 @@
 # Nunca manda una orden real ni toca una cuenta: solo lee datos publicos (libro de Kalshi y spot de Coinbase) y anota.
 #
 # Cada ~1 s lee el LIBRO REAL de Kalshi (/orderbook: ask para comprar, bid para vender; nunca /markets) y el spot de BTC.
-# Si el libro tiene mas de 5 s, no opera. Banca de mentira de $50 (recarga 7/12), 1/4 de la banca por compra.
+# Si el libro tiene mas de 5 s, no opera. Banca de mentira de $50 (recargas 7/12 y 8/12), 1/8 de la banca por compra.
+#
+# CAMBIO 8/12 (OK de Zalo via Z cerebro: «tu dale lo que tengas que hacer»; en 107 operaciones $50 -> $7, ADELANTO perdia en
+# todas sus variantes y aguantar ADELANTO al cierre costo -$38.77). Desde el 8/12 en VIVO solo opera, en el minuto 2-10 de la
+# ventana y con tamano fijo light (1/8):
+#   ESTILO ZALO   : la misma entrada y salida que su sombra (subidon/salto, cash bid >= max(75, entrada+15), corte 13c abajo o
+#                   vela fuerte en contra, y flip al otro lado si la sombra da vuelta). Hasta 4 compras por ventana.
+#   RECHAZO MECHA / INDECISION : la senal de vela (lado a 20-60c) y AGUANTA al cierre: en sombra es lo que mejor dio
+#                   (RECHAZO MECHA +11.6c aguantando vs -3.5c fijo 75 y +8.0c con vela contraria, n=12; INDECISION n=3).
+#   JAK ZONA y ADELANTO pasan a sombra (sombra_velas.csv como 'JAK ZONA (sombra)' / 'ADELANTO (sombra)'). Veredicto con 100.
+# Lo de abajo (ENTRADAS / SALIDA) describe las reglas viejas: la salida vieja queda solo para compras de antes del cambio.
 #
 # VALOR JUSTO: chance de que gane Up segun el spot = Normal(z), z = distancia% al objetivo / (volatilidad de 1 min * raiz(min
 #   que faltan)). Es la misma cuenta de la tabla medida de 60 dias (tabla_prob_btc.csv) y la normal la sigue de cerca.
@@ -56,6 +66,14 @@ function Anotar([string]$f, [string]$cab, [object[]]$v) {
 $script:banca = $BANCA_INI
 if (Test-Path $fBan) { $ult = Import-Csv $fBan | Select-Object -Last 1; if ($ult) { $script:banca = [double]::Parse($ult.banca_usd, $inv) } }
 function Guardar-Banca([string]$que) { Anotar $fBan 'hora,banca_usd,que' @((Ahora), (F $script:banca), $que) }
+# 8/12: recarga a $50 de mentira para comparar limpio desde el cambio. Una sola vez, en la primera vuelta sin compra abierta
+# (asi la compra vieja que quedaba abierta no se mezcla). El reporte cuenta desde la fila 'recarga 8/12' de zeta_banca.csv.
+$script:recargado = (Test-Path $fBan) -and [bool](Select-String -Path $fBan -Pattern 'recarga 8/12' -SimpleMatch -Quiet)
+function Recargar {
+    if ($script:recargado -or $script:pos) { return }
+    $script:banca = 50.0; Guardar-Banca 'recarga 8/12'; $script:recargado = $true
+    Write-Output "  [zeta] banca recargada a `$50 de mentira (cambio del 8/12)"
+}
 $script:pos = $null
 if (Test-Path $fAb) {
     $a = Import-Csv $fAb | Select-Object -First 1
@@ -207,7 +225,8 @@ function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, 
     $lb = $script:libro
     $niveles = if ($lado -eq 'Up') { $lb.DnBids } else { $lb.UpBids }
     if (-not $niveles.Count) { return }
-    $best = 100 - $niveles[0].P; $plata = $script:banca / $(if ($fuerte) { 4 } else { 8 }); $n = 0; $costo = 0.0
+    # 8/12: tamano fijo light (1/8) para todo, para que una mala no vacie la banca. $fuerte queda solo en el nombre de la regla.
+    $best = 100 - $niveles[0].P; $plata = $script:banca / 8; $n = 0; $costo = 0.0
     foreach ($l in $niveles) {
         $pr = 100 - $l.P; if ($pr -gt $best + 1) { break }
         $q = [Math]::Min([Math]::Floor($l.Q), [Math]::Floor(($plata - $costo - (ComOrden ($n + 1) $pr)) / ($pr / 100)))
@@ -503,6 +522,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     if ($todas) { return }
     $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar)
     $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
+    $script:senVivo = @($sen)   # 8/12: Zeta en vivo compra RECHAZO MECHA e INDECISION
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
     $bg = $script:bang
     if ($bg -and (((Get-Date) - $bg.T).TotalMinutes -gt 20 -or $(if ($bg.Dir -eq 1) { $script:spot -gt $bg.Ext * 1.0005 } else { $script:spot -lt $bg.Ext * 0.9995 }))) { $script:bang = $null; $bg = $null }
@@ -593,7 +613,7 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
 #   Flip    : despues de cortar puede entrar al otro lado en la misma ventana si aparece la senal (si la vela en contra sirve
 #             de salto, entra en el acto). Hasta 4 entradas por ventana. Sin salida -> aguanta al cierre.
 # Registro: registros/estilo_zalo.csv (una fila por compra, con la salida y el motivo; el reporte cobra comisiones).
-$script:ez = $null; $script:ezUlt = $null; $script:senTick = @(); $script:ezN = @{}; $script:ezVista = 0; $fEZ = Join-Path $reg 'estilo_zalo.csv'
+$script:ez = $null; $script:ezUlt = $null; $script:senTick = @(); $script:senVivo = @(); $script:fzTick = 0; $script:ezNueva = $null; $script:ezN = @{}; $script:ezVista = 0; $fEZ = Join-Path $reg 'estilo_zalo.csv'
 function EZ-Anotar($p, $sal, [string]$mot) {
     Anotar $fEZ 'clave,ticker,lado,tipo,n_ventana,ask_c,min_rest,salida_c,motivo,seg' @($p.Clave, $p.Tk, $p.Lado, $p.Tipo, $p.N, (F $p.P '0.0'), (F $p.Mr '0.0'), $(if ($null -ne $sal) { F $sal '0.0' } else { '' }), $mot, (F (((Get-Date) - $p.T).TotalSeconds) '0'))
 }
@@ -609,6 +629,7 @@ function Estilo-Zalo([double]$segR, [bool]$todas) {
         $rr = [double[]]@(for ($j = $v.Count - 62; $j -lt $v.Count - 2; $j++) { [double]$v[$j][2] - [double]$v[$j][1] }); [array]::Sort($rr)
         if ($rg -gt 0 -and $rr[30] -gt 0 -and $rg -ge 2 * $rr[30]) { if ($C -gt $O -and ($C - $L) / $rg -ge 0.6) { $fz = 1 } elseif ($C -lt $O -and ($H - $C) / $rg -ge 0.6) { $fz = -1 } }
     }
+    $script:fzTick = $fz   # 8/12: Zeta en vivo corta ESTILO ZALO con la vela fuerte en contra
     $sub = @($script:senTick | Where-Object { $_.S -eq 'SUBIDON EN EL PISO' }); $script:senTick = @()
     if ($p) {
         $bid = if ($p.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
@@ -630,9 +651,21 @@ function Estilo-Zalo([double]$segR, [bool]$todas) {
         $tipo = if ($n -gt 1 -and $script:ezUlt -and $script:ezUlt.Tk -eq $lb.Tk -and $script:ezUlt.Lado -ne $c[0]) { "$($c[1]) (flip)" } else { $c[1] }
         $script:ez = [pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($c[0])"; Tk = $lb.Tk; Lado = $c[0]; Tipo = $tipo; N = $n; P = $ask; Mr = $segR / 60; T = Get-Date }
         $script:ezUlt = $script:ez
+        $script:ezNueva = $script:ez   # 8/12: Zeta en vivo copia esta compra (si esta en el minuto 2-10)
         Write-Output "  [zeta] estilo Zalo (sombra): compra $($c[0]) a $(F $ask '0')c ($tipo, entrada $n de la ventana)"
         break
     }
+}
+
+# 8/12: las reglas viejas de Zeta (JAK ZONA, ADELANTO) ya no compran en vivo: se anotan en sombra con las senales de velas
+# (aguantar, fijo 75, vela contraria). Una por regla, lado y ventana.
+$script:exHecho = @{}
+function Sombra-Vieja([string]$S, [string]$lado, [string]$det, [double]$segR, [double]$justoUp) {
+    $lb = $script:libro; $k = "$($lb.Tk)|$S|$lado"; if ($script:exHecho.ContainsKey($k)) { return }
+    $script:exHecho[$k] = 1; $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+    Write-Output "  [zeta] regla vieja (sombra): $S $lado a $(F $ask '0')c ($det)"
+    $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$S|$lado"; Tk = $lb.Tk; S = $S; Lado = $lado; Det = $det; P = $ask; Mr = $segR / 60
+        J = $(if ($lado -eq 'Up') { $justoUp } else { 100 - $justoUp }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0; Zona = $null; Zr = $null; Zrs = 0.0 })
 }
 
 # --- vuelta principal ---
@@ -674,6 +707,16 @@ while ((Get-Date) -lt $fin) {
             if ($bid -ge 70 -and -not $p.B70) { $p.B70 = $bid }; if ($bid -ge 75 -and -not $p.B75) { $p.B75 = $bid }; if ($bid -ge 80 -and -not $p.B80) { $p.B80 = $bid }
             $neto = $bid - (ComOrden $p.N $bid) / $p.N * 100   # lo que deja vender, en centavos por contrato
             $mot = $null
+            if ($p.Regla -like 'ESTILO ZALO*') {
+                # 8/12: como su sombra. Cash en el primer salto; corte rapido si se da vuelta.
+                $contra = ($p.Lado -eq 'Up' -and $script:fzTick -eq -1) -or ($p.Lado -eq 'Down' -and $script:fzTick -eq 1)
+                if ($bid -gt 0 -and $bid -ge [Math]::Max(75, $p.P + 15)) { $mot = 'cash en el salto: bid 75+ y 15c+ sobre la entrada' }
+                elseif ($bid -gt 0 -and $bid -le $p.P - 13) { $mot = 'corte: bid 13c abajo de la entrada' }
+                elseif ($contra -and $bid -gt 0) { $mot = 'corte: vela fuerte en contra' }
+            } elseif ($p.Regla -in 'RECHAZO MECHA', 'INDECISION') {
+                # 8/12: aguanta al cierre (en sombra aguantar le gano a fijo 75 y a vender con vela contraria)
+            } else {
+            # --- salida vieja (compras de antes del 8/12) ---
             if ($p.Regla -like 'JAK ZONA*' -and $p.Zona -gt 0 -and $bid -gt 0) {
                 $rompe = if ($p.ZArriba) { ($p.Zona - $script:spot) / $p.Zona -ge 0.0005 } else { ($script:spot - $p.Zona) / $p.Zona -ge 0.0005 }
                 if ($rompe) { $mot = 'stop: el spot rompio la zona' }
@@ -686,6 +729,7 @@ while ((Get-Date) -lt $fin) {
             if (-not $mot -and $bid -ge $minToma -and $neto -ge $justo - 3) { $mot = $(if ($p.Fuerte -and $segR -gt 120) { 'toma fuerte: bid 75+ y 15c+ sobre la entrada' } else { 'toma floja o final: bid 65+ y 10c+ sobre la entrada' }) }
             if (-not $mot -and $bid -gt 0 -and $neto -ge $justo + 3) { $mot = 'el bid paga mas que aguantar' }
             if (-not $mot -and $segR -le 120 -and $bid -ge 50 -and $bid -lt 70 -and $neto -ge $justo - 1) { $mot = 'ultimos 2 min, tierra de nadie' }
+            }
             # salida por intentos fallidos: solo se anota (en sombra) para comparar con lo que hizo Zeta
             if ($bid -gt 0 -and -not $p.Mecha -and (Mechas-Fallidas $p.Lado ([datetime]::ParseExact($p.Clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv)))) { $p | Add-Member -Force Mecha $true; Anotar $fZM 'clave,mecha_c,min_rest' @($p.Clave, (F $bid '0.0'), (F $script:minRest '0.0')) }
             if ($bid -gt 0 -and -not $p.Parejo -and $segR -le 60 -and $script:strike -gt 0 -and [Math]::Abs($script:spot * (1 + $script:desf) - $script:strike) -le 20) { $p | Add-Member -Force Parejo $true; Anotar $fZP 'clave,parejo_c,dist_usd,seg_rest' @($p.Clave, (F $bid '0.0'), (F ($script:spot * (1 + $script:desf) - $script:strike) '0.00'), (F $segR '0')) }
@@ -693,7 +737,24 @@ while ((Get-Date) -lt $fin) {
             else { Guardar-Abierta }
         }
         # --- ENTRADA ---
-        if (-not $script:pos -and $fresco -and $script:banca -ge 1 -and $script:entradasV -lt 2 -and $fUp -ge 0) {
+        Recargar
+        # 8/12: en vivo solo ESTILO ZALO, RECHAZO MECHA e INDECISION, en el minuto 2-10 de la ventana (faltan 5-13 min), light 1/8.
+        $ezCompra = $script:ezNueva; $script:ezNueva = $null
+        $enHora = $segR -ge 300 -and $segR -le 780
+        if (-not $script:pos -and $fresco -and $enHora -and $script:banca -ge 1 -and $script:entradasV -lt 4 -and $fUp -ge 0) {
+            if ($ezCompra -and $ezCompra.Tk -eq $lb.Tk) {
+                $script:fairLado = if ($ezCompra.Lado -eq 'Up') { $fUp } else { 100 - $fUp }
+                Comprar "ESTILO ZALO $($ezCompra.Tipo)" $ezCompra.Lado ("estilo Zalo: {0} a {1}c, entrada {2} de la ventana" -f $ezCompra.Tipo, (F $ezCompra.P '0'), $ezCompra.N) 0 $false $false
+            }
+            if (-not $script:pos -and $segR -ge 180) {
+                foreach ($s in @($script:senVivo | Where-Object { $_.S -in 'RECHAZO MECHA', 'INDECISION' })) {
+                    $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
+                    if ($ask -ge 20 -and $ask -le 60) { $script:fairLado = if ($s.Lado -eq 'Up') { $fUp } else { 100 - $fUp }; Comprar $s.S $s.Lado $s.Det 0 $false $false; break }
+                }
+            }
+        }
+        # Reglas viejas: ya no compran, se anotan en sombra (siempre, haya o no compra abierta)
+        if ($fresco -and $fUp -ge 0) {
             # toque y rebote en una zona (como JAR FLIP/LOCK), con la ultima vela de 1 min a favor
             $t = $script:toque
             if ($t -and ((Get-Date) - $t.T).TotalSeconds -gt 60) { $t = $null; $script:toque = $null }
@@ -716,16 +777,16 @@ while ((Get-Date) -lt $fin) {
                     if ($vc.Count -ge 2) { $u = $vc[-2]; $okVela = if ($lado -eq 'Up') { [double]$u[4] -gt [double]$u[3] -and $script:spot -gt [double]$u[4] } else { [double]$u[4] -lt [double]$u[3] -and $script:spot -lt [double]$u[4] } }
                     if ($ask -ge 38 -and $ask -le 48 -and $segR -ge 300 -and $okVela -and $justo -ge $ask - 3) {
                         $fu = $justo -ge $ask + 3   # fuerte: el valor justo ademas lo respalda
-                        Comprar $(if ($fu) { 'JAK ZONA fuerte' } else { 'JAK ZONA floja' }) $lado ("rebote en {0} {1} y vela 1 min a favor" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0')) $t.Z $t.Arriba $fu
+                        Sombra-Vieja 'JAK ZONA (sombra)' $lado ("rebote en {0} {1} y vela 1 min a favor{2}" -f $(if ($t.Arriba) { 'soporte' } else { 'resistencia' }), (F $t.Z '0'), $(if ($fu) { '; fuerte' } else { '' })) $segR $fUp
                     }
                 }
             }
             # ADELANTO: el spot ya se movio y el libro todavia no (atraso medido en vivo)
-            if (-not $script:pos -and $segR -ge 180) {
+            if ($segR -ge 180) {
                 foreach ($lado in 'Up', 'Down') {
                     $ask = if ($lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
                     $justo = if ($lado -eq 'Up') { $fUp } else { 100 - $fUp }
-                    if ($ask -ge 20 -and $ask -le 80 -and $justo - $ask -ge 8) { $script:fairLado = $justo; $fu = $justo - $ask -ge 12; Comprar $(if ($fu) { 'ADELANTO fuerte' } else { 'ADELANTO floja' }) $lado ("valor justo {0}c vs ask {1}c (atraso {2} s)" -f (F $justo '0'), (F $ask '0'), (F $script:atraso '0')) 0 $false $fu; break }
+                    if ($ask -ge 20 -and $ask -le 80 -and $justo - $ask -ge 8) { Sombra-Vieja 'ADELANTO (sombra)' $lado ("valor justo {0}c vs ask {1}c{2}" -f (F $justo '0'), (F $ask '0'), $(if ($justo - $ask -ge 12) { '; fuerte' } else { '' })) $segR $fUp; break }
                 }
             }
         }

@@ -22,6 +22,9 @@ $CAMBIO = [datetime]::ParseExact('2026-12-07 19:04:00', 'yyyy-MM-dd HH:mm:ss', $
 
 $banca = 50.0; $fB = Join-Path $reg 'zeta_banca.csv'
 if (Test-Path $fB) { $u = Import-Csv $fB | Select-Object -Last 1; if ($u) { $banca = & $D $u.banca_usd } }
+# 8/12 (OK de Zalo): en vivo solo ESTILO ZALO, RECHAZO MECHA e INDECISION (minuto 2-10, light 1/8); banca recargada a $50.
+# Lo cerrado antes de la recarga sale como "(antes del 8/12)" y la linea de arriba cuenta solo desde la recarga.
+$RECARGA = $null; if (Test-Path $fB) { $rc = Import-Csv $fB | Where-Object que -eq 'recarga 8/12' | Select-Object -First 1; if ($rc) { $RECARGA = [datetime]::ParseExact($rc.hora, 'yyyy-MM-dd HH:mm:ss', $inv) } }
 $abierta = $null; $fA = Join-Path $reg 'zeta_abierta.csv'
 if (Test-Path $fA) { $abierta = Import-Csv $fA | Select-Object -First 1 }
 $fC = Join-Path $reg 'zeta_cierres.csv'
@@ -35,16 +38,19 @@ if (Test-Path $fC) {
         $n = [int]$_.contratos; $P = & $D $_.entrada_c; $comE = & $D $_.comision_entrada_usd
         $r = Resultado $_.ticker; $fin = if ($r) { if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 } } else { -1 }
         $alt = { param($b) if ($b -gt 0) { $n * ($b - $P) / 100 - $comE - (ComOrden $n $b) } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null } }
-        $antes = [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv) -lt $CAMBIO
+        $hc = [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv); $antes = $hc -lt $CAMBIO
+        $antes8 = (-not $RECARGA) -or [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -lt $RECARGA   # por la hora de COMPRA (la fila se escribe al final de la ventana)
         $k0 = ($_.clave.Split('|')[0..1] -join '|'); $tr = if ($mrC.ContainsKey($k0)) { $tq = 15 - $mrC[$k0]; if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' } } else { '?' }
-        [pscustomobject]@{ Tramo = $tr; Regla = $_.regla + $(if ($antes) { ' (antes del cambio)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
+        [pscustomobject]@{ Tramo = $tr; Nuevo = -not $antes8; Regla = $_.regla + $(if ($antes) { ' (antes del 7/12)' } elseif ($antes8) { ' (antes del 8/12)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
             B70 = (& $D $_.b70_c); B75 = (& $D $_.b75_c); B80 = (& $D $_.b80_c)
             F70 = (& $alt (& $D $_.b70_c)); F75 = (& $alt (& $D $_.b75_c)); F80 = (& $alt (& $D $_.b80_c)); FP = $(if ($zp.ContainsKey($_.clave)) { & $alt $zp[$_.clave] } else { & $D $_.neto_usd }); FM = $(if ($zm.ContainsKey($_.clave)) { & $alt $zm[$_.clave] } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }); Agu = $(if ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }) }
     })
 }
-$tot = ($rows | Measure-Object Neto -Sum).Sum; if (-not $tot) { $tot = 0 }
-$ac = @($rows | Where-Object { $_.Neto -gt 0 }).Count
-$linea = "ZETA (BTC 15 min, banca de mentira `$50 desde el 7/12): banca `${0} | {1} operaciones, aciertos {2} | neto {3}{4}" -f $banca.ToString('0.00', $inv), $rows.Count, $(if ($rows.Count) { "$([Math]::Round($ac / $rows.Count * 100))%" } else { '-' }), (& $pl $tot), $(if ($abierta) { " | abierta: $($abierta.regla) $($abierta.lado) $($abierta.contratos) a $($abierta.entrada_c)c" } else { '' })
+$nue = @($rows | Where-Object Nuevo)
+$tot = ($nue | Measure-Object Neto -Sum).Sum; if (-not $tot) { $tot = 0 }
+$ac = @($nue | Where-Object { $_.Neto -gt 0 }).Count
+$desdeTxt = if ($RECARGA) { 'recargada a $50 el ' + $RECARGA.ToString('d/M HH:mm', $inv) } else { 'recarga del 8/12 pendiente (la hace la primera vuelta sin compra abierta)' }
+$linea = "ZETA (BTC 15 min, banca de mentira {5}): banca `${0} | desde la recarga {1} operaciones, aciertos {2} | neto {3}{4}" -f $banca.ToString('0.00', $inv), $nue.Count, $(if ($nue.Count) { "$([Math]::Round($ac / $nue.Count * 100))%" } else { '-' }), (& $pl $tot), $(if ($abierta) { " | abierta: $($abierta.regla) $($abierta.lado) $($abierta.contratos) a $($abierta.entrada_c)c" } else { '' }), $desdeTxt
 if ($Resumen) { $linea; return }
 "=== ZETA: compra y vende con el libro real, valor justo del spot y salida decidida en cada vuelta (plata de MENTIRA) ==="
 $linea
@@ -108,7 +114,7 @@ if (Test-Path $fV) {
     $sz = @{}; $fSZ0 = Join-Path $reg 'sombra_subidon_zona.csv'; if (Test-Path $fSZ0) { foreach ($o in (Import-Csv $fSZ0)) { $sz[$o.clave] = & $D $o.zona_c } }   # 7/12: zona rota del SUBIDON EN EL PISO
     $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
     $filas = @(Get-Content $fV -Encoding UTF8 | Select-Object -Skip 1 | Where-Object { $_ } | ForEach-Object { $x = $_.Split(','); if ($x.Count -gt 13) { $x = @($x[0..3]) + @(($x[4..($x.Count - 9)] -join ';')) + @($x[($x.Count - 8)..($x.Count - 1)]) }; $x -join ',' })   # 7/12: filas viejas con coma en el detalle
-    $vv = @($filas | ConvertFrom-Csv -Header clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s | Where-Object { $_.senal -ne 'PRUEBA' -and ($_.senal -like 'COMPRESION*' -or $_.senal -eq 'ROCKET + DIP (en el dip)' -or [double]::Parse($_.ask_c, $inv) -le 60) -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+    $vv = @($filas | ConvertFrom-Csv -Header clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s | Where-Object { $_.senal -ne 'PRUEBA' -and ($_.senal -like 'ADELANTO*' -or $_.senal -like 'COMPRESION*' -or $_.senal -eq 'ROCKET + DIP (en el dip)' -or [double]::Parse($_.ask_c, $inv) -le 60) -and [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $r = Resultado $_.ticker; if (-not $r) { return }
         $P = & $D $_.ask_c; $fin = if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }; $comE = & $Cc $P
         $agu = $fin - $P - $comE
