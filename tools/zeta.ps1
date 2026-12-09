@@ -161,7 +161,10 @@ function Velas {
     if (((Get-Date) - $script:velasT).TotalSeconds -ge 10) {   # 7/12: cada 10 s (antes 30) para ver enseguida la vela que cierra
         $script:velasT = Get-Date
         try {
-            $raw = Invoke-RestMethod 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60' -Headers $h -TimeoutSec 5
+            # 9/12: SIN start/end Coinbase da una copia cacheada que llega 3-5 min tarde (las senales salian en el minuto 1, 6 u 11
+            # de la ventana, y por eso Zeta en vivo casi no entraba en el minuto 2-10). Con start/end llega la vela en curso.
+            $fU = [DateTimeOffset]::UtcNow
+            $raw = Invoke-RestMethod ("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start={0}&end={1}" -f $fU.AddMinutes(-290).ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), $fU.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)) -Headers $h -TimeoutSec 5
             $v = @($raw | ForEach-Object { , $_ } | Sort-Object { [long]$_[0] })   # viejas primero; [t, low, high, open, close, vol]
             # 7/12: Coinbase entrega las velas de 1 min ~2 min tarde y a veces sin la que esta en curso. Las senales leen v[-2] como
             # la recien cerrada, asi que si la ultima ya cerro se agrega una copia como "en curso" para no perder una vela.
@@ -178,7 +181,8 @@ function Velas {
         try {
             $niv = @(); $ref = 0
             foreach ($g in 900, 3600) {
-                $raw = Invoke-RestMethod "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=$g" -Headers $h -TimeoutSec 5
+                $fU = [DateTimeOffset]::UtcNow   # 9/12: con start/end (sin eso, copia cacheada atrasada)
+                $raw = Invoke-RestMethod ("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity={0}&start={1}&end={2}" -f $g, $fU.AddSeconds(-$g * 290).ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), $fU.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)) -Headers $h -TimeoutSec 5
                 $v = @($raw | ForEach-Object { , $_ } | Sort-Object { [long]$_[0] })
                 for ($i = 2; $i -lt $v.Count - 2; $i++) {
                     $hi = [double]$v[$i][2]; $lo = [double]$v[$i][1]; $esH = $true; $esL = $true
@@ -678,13 +682,17 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
 #             de salto, entra en el acto). Hasta 4 entradas por ventana. Sin salida -> aguanta al cierre.
 # Registro: registros/estilo_zalo.csv (una fila por compra, con la salida y el motivo; el reporte cobra comisiones).
 $script:ez = $null; $script:ezUlt = $null; $script:senTick = @(); $script:senVivo = @(); $script:fzTick = 0; $script:ezNueva = $null; $script:ezN = @{}; $script:ezVista = 0; $fEZ = Join-Path $reg 'estilo_zalo.csv'
+$script:ezVar = New-Object System.Collections.Generic.List[object]; $fEZV = Join-Path $reg 'estilo_zalo_variantes.csv'
 function EZ-Anotar($p, $sal, [string]$mot) {
     Anotar $fEZ 'clave,ticker,lado,tipo,n_ventana,ask_c,min_rest,salida_c,motivo,seg' @($p.Clave, $p.Tk, $p.Lado, $p.Tipo, $p.N, (F $p.P '0.0'), (F $p.Mr '0.0'), $(if ($null -ne $sal) { F $sal '0.0' } else { '' }), $mot, (F (((Get-Date) - $p.T).TotalSeconds) '0'))
 }
 function Estilo-Zalo([double]$segR, [bool]$todas) {
     $lb = $script:libro; $p = $script:ez
     if ($p -and ($todas -or $p.Tk -ne $lb.Tk)) { EZ-Anotar $p $null 'aguanta al cierre'; $script:ez = $null; $p = $null }
-    if ($todas) { return }
+    if ($todas) {   # fin de la corrida: las variantes abiertas quedan como «aguanta»
+        foreach ($w in $script:ezVar) { Anotar $fEZV 'clave,corte20_c,zona_c,vela_c' (@($w.Clave) + @(foreach ($k in 'c20', 'zona', 'vela') { if ($null -ne $w.V[$k]) { F $w.V[$k] '0.0' } else { '' } })) }
+        $script:ezVar.Clear(); return
+    }
     # vela fuerte recien cerrada (una vez por vela): +1 verde, -1 roja, 0 nada
     $fz = 0; $v = $script:velas1
     if ($v.Count -ge 64 -and [long]$v[-2][0] -gt $script:ezVista) {
@@ -695,6 +703,24 @@ function Estilo-Zalo([double]$segR, [bool]$todas) {
     }
     $script:fzTick = $fz   # 8/12: Zeta en vivo corta ESTILO ZALO con la vela fuerte en contra
     $sub = @($script:senTick | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' }); $script:senTick = @()
+    # 9/12 (cerebro: el corte a 13c hundia a ESTILO ZALO, 6 de 6 negativos): VARIANTES DEL CORTE en sombra, sobre las mismas
+    # compras. Todas cobran igual (bid >= max(75, entrada+15)) y cambian solo el corte: 'corte 20' (bid 20c abajo), 'zona rota'
+    # (sin corte por precio; vende si el spot rompe 0.05% el piso de la vela de entrada, o el techo si es Down) y 'solo vela'
+    # (corta solo con vela fuerte en contra). Sin salida = aguanta. Registro: registros/estilo_zalo_variantes.csv.
+    foreach ($w in $script:ezVar.ToArray()) {
+        if ($w.Tk -ne $lb.Tk) {
+            $o = { param($k) if ($null -ne $w.V[$k]) { F $w.V[$k] '0.0' } else { '' } }
+            Anotar $fEZV 'clave,corte20_c,zona_c,vela_c' @($w.Clave, (& $o 'c20'), (& $o 'zona'), (& $o 'vela'))
+            $script:ezVar.Remove($w) | Out-Null; continue
+        }
+        $bw = if ($w.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }; if ($bw -le 0) { continue }
+        $cash = $bw -ge [Math]::Max(75, $w.P + 15)
+        $rota = $w.Zona -gt 0 -and $(if ($w.Lado -eq 'Up') { $script:spot -lt $w.Zona * (1 - 0.0005) } else { $script:spot -gt $w.Zona * (1 + 0.0005) })
+        $cv = ($w.Lado -eq 'Up' -and $fz -eq -1) -or ($w.Lado -eq 'Down' -and $fz -eq 1)
+        if ($null -eq $w.V['c20'] -and ($cash -or $bw -le $w.P - 20)) { $w.V['c20'] = $bw }
+        if ($null -eq $w.V['zona'] -and ($cash -or $rota)) { $w.V['zona'] = $bw }
+        if ($null -eq $w.V['vela'] -and ($cash -or $cv)) { $w.V['vela'] = $bw }
+    }
     if ($p) {
         $bid = if ($p.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
         $contra = ($p.Lado -eq 'Up' -and $fz -eq -1) -or ($p.Lado -eq 'Down' -and $fz -eq 1)
@@ -706,8 +732,8 @@ function Estilo-Zalo([double]$segR, [bool]$todas) {
     if ($segR -lt 120) { return }
     $n = if ($script:ezN.ContainsKey($lb.Tk)) { $script:ezN[$lb.Tk] } else { 0 }; if ($n -ge 4) { return }
     $cand = @()
-    foreach ($s in $sub) { $cand += , @($s.Lado, 'subidon', 10, 60) }
-    if ($fz -ne 0) { $cand += , @($(if ($fz -eq 1) { 'Up' } else { 'Down' }), 'salto', 20, 60) }
+    foreach ($s in $sub) { $cand += , @($s.Lado, 'subidon', 10, 60, [double]$s.Zona) }
+    if ($fz -ne 0) { $cand += , @($(if ($fz -eq 1) { 'Up' } else { 'Down' }), 'salto', 20, 60, $(if ($fz -eq 1) { $L } else { $H })) }
     foreach ($c in $cand) {
         $ask = if ($c[0] -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
         if ($ask -lt $c[2] -or $ask -gt $c[3]) { continue }
@@ -715,6 +741,7 @@ function Estilo-Zalo([double]$segR, [bool]$todas) {
         $tipo = if ($n -gt 1 -and $script:ezUlt -and $script:ezUlt.Tk -eq $lb.Tk -and $script:ezUlt.Lado -ne $c[0]) { "$($c[1]) (flip)" } else { $c[1] }
         $script:ez = [pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($c[0])"; Tk = $lb.Tk; Lado = $c[0]; Tipo = $tipo; N = $n; P = $ask; Mr = $segR / 60; T = Get-Date }
         $script:ezUlt = $script:ez
+        $script:ezVar.Add([pscustomobject]@{ Clave = $script:ez.Clave; Tk = $lb.Tk; Lado = $c[0]; P = $ask; Zona = [double]$c[4]; V = @{ c20 = $null; zona = $null; vela = $null } })
         $script:ezNueva = $script:ez   # 8/12: Zeta en vivo copia esta compra (si esta en el minuto 2-10)
         Write-Output "  [zeta] estilo Zalo (sombra): compra $($c[0]) a $(F $ask '0')c ($tipo, entrada $n de la ventana)"
         break

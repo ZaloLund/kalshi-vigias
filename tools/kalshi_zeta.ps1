@@ -182,12 +182,15 @@ if (Test-Path $fF) {
 $fEZ = Join-Path $reg 'estilo_zalo.csv'
 if (Test-Path $fEZ) {
     $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
+    $ezv = @{}; $fEZV0 = Join-Path $reg 'estilo_zalo_variantes.csv'; if (Test-Path $fEZV0) { foreach ($o in (Import-Csv $fEZV0)) { $ezv[$o.clave] = $o } }   # 9/12: variantes del corte
     $ez = @(Import-Csv $fEZ | Where-Object { [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $P = & $D $_.ask_c; $comE = & $Cc $P
         if ($_.salida_c) { $b = & $D $_.salida_c; $c = $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) }
         else { $r = Resultado $_.ticker; if (-not $r) { return }; $c = $(if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }) - $P - $comE }
+        $rr = Resultado $_.ticker; $agu = if ($rr) { $(if (($rr -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }) - $P - $comE } else { $null }
+        $vr = $ezv[$_.clave]; $alt = { param($x) if ($x) { $bb = & $D $x; $bb - $P - $comE - $(if ($bb -gt 0) { & $Cc $bb } else { 0 }) } else { $agu } }
         $n = [Math]::Floor($banca / 8 / ($P / 100))
-        [pscustomobject]@{ P = $P; Tipo = $_.tipo; Motivo = $_.motivo; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); C = $c; Usd = $n * $c / 100 }
+        [pscustomobject]@{ P = $P; Tipo = $_.tipo; Agu = $agu; V20 = $(if ($vr) { & $alt $vr.corte20_c }); VZ = $(if ($vr) { & $alt $vr.zona_c }); VV = $(if ($vr) { & $alt $vr.vela_c }); TieneV = [bool]$vr; Motivo = $_.motivo; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); C = $c; Usd = $n * $c / 100 }
     })
     if ($ez.Count) {
         $g = @($ez | Where-Object { $_.C -gt 0 }); $p = @($ez | Where-Object { $_.C -le 0 })
@@ -197,6 +200,8 @@ if (Test-Path $fEZ) {
         foreach ($k in 'Tipo', 'Motivo') {
             foreach ($gr in ($ez | Group-Object $k | Sort-Object Name)) { $x = @($gr.Group); "  {0,-28} n={1,3} | ganadas {2,3}% | promedio {3,7} | neto {4}" -f $gr.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.C -gt 0 }).Count / $x.Count * 100), (& $pr $x), (& $pl (($x | Measure-Object Usd -Sum).Sum)) }
         }
+        $xv = @($ez | Where-Object { $_.TieneV -and $null -ne $_.Agu })
+        if ($xv.Count) { "  variantes del corte (mismas {0} compras, c por compra): actual {1} | corte 20 {2} | sin corte, zona rota {3} | solo vela en contra {4} | aguantar siempre {5}" -f $xv.Count, (& $pr $xv), (($xv | Measure-Object V20 -Average).Average).ToString('+0.0;-0.0', $inv), (($xv | Measure-Object VZ -Average).Average).ToString('+0.0;-0.0', $inv), (($xv | Measure-Object VV -Average).Average).ToString('+0.0;-0.0', $inv), (($xv | Measure-Object Agu -Average).Average).ToString('+0.0;-0.0', $inv) }
         if ($ez.Count -lt 100) { "(veredicto con 100: van $($ez.Count))" }
     }
 }
