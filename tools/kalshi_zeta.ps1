@@ -244,3 +244,30 @@ if ($sets.Count) {
         "{0,-46} {1,4} | {2,-22} | {3,-22} | {4,-22}" -f $k, $r.Count, $c[0], $c[1], $c[2]
     }
 }
+
+# TERMOMETRO DE KAISER (8/12, pedido de Zalo: que Kaiser le pase senales a Zeta). Kaiser anota cada minuto su termometro de
+# Solana/memecoins en el repo publico ZaloLund/kaiser (termometro/termometro_kaiser.csv: hora_utc, termometro 0-100, estado
+# frio/tibio/caliente...). Solo en sombra: se busca el termometro del minuto de cada compra y se comparan aciertos y neto
+# segun frio, tibio o caliente. Si el archivo todavia no existe, esta seccion no sale.
+$tm = @{}
+try {
+    $txt = if ($env:KAISER_TERMO) { Get-Content $env:KAISER_TERMO -Raw } else { (Invoke-WebRequest 'https://raw.githubusercontent.com/ZaloLund/kaiser/main/termometro/termometro_kaiser.csv' -UseBasicParsing -TimeoutSec 10 -Headers @{ 'User-Agent' = 'vigia-script' }).Content }   # KAISER_TERMO: archivo local para probar
+    foreach ($o in ($txt | ConvertFrom-Csv)) {
+        $est = if ($o.estado) { $o.estado } elseif ($o.termometro) { $t0 = & $D $o.termometro; if ($t0 -lt 34) { 'frio' } elseif ($t0 -lt 67) { 'tibio' } else { 'caliente' } } else { $null }
+        if ($est) { $tm[([datetime]::Parse($o.hora_utc, $inv, [Globalization.DateTimeStyles]::AdjustToUniversal)).ToString('yyyy-MM-dd HH:mm')] = $est }
+    }
+} catch { }
+if ($tm.Count) {
+    $tzLA = [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')
+    $estDe = { param($h) $u = [TimeZoneInfo]::ConvertTimeToUtc([datetime]::SpecifyKind($h, 'Unspecified'), $tzLA); foreach ($m in 0, 1, 2) { $k = $u.AddMinutes(-$m).ToString('yyyy-MM-dd HH:mm'); if ($tm.ContainsKey($k)) { return $tm[$k] } }; 'sin dato' }
+    ""; "=== TERMOMETRO DE KAISER (Solana/memecoins) como filtro, en sombra: {0} minutos con dato ===" -f $tm.Count
+    $grupos = [ordered]@{ 'ESTILO ZALO (sombra)' = @($ez | ForEach-Object { [pscustomobject]@{ H = $_.Hora; Gana = ($_.C -gt 0); C = $_.C } })
+        'senales de velas (aguantar)' = @($vv | ForEach-Object { [pscustomobject]@{ H = $_.Hora; Gana = $_.Gana; C = $_.Agu } })
+        'Zeta en vivo desde la recarga' = @($nue | ForEach-Object { [pscustomobject]@{ H = $_.Hora; Gana = ($_.Neto -gt 0); C = $_.Neto / [Math]::Max(1, $_.N) * 100 } }) }
+    foreach ($k in $grupos.Keys) {
+        $x = @($grupos[$k] | ForEach-Object { $_ | Add-Member -Force Est (& $estDe $_.H) -PassThru } | Where-Object { $_.Est -ne 'sin dato' })
+        if (-not $x.Count) { continue }
+        "  {0}:" -f $k
+        foreach ($g in ($x | Group-Object Est | Sort-Object Name)) { $y = @($g.Group); "    {0,-9} n={1,3} | ganadas {2,3}% | promedio {3}c por contrato" -f $g.Name, $y.Count, [Math]::Round(@($y | Where-Object Gana).Count / $y.Count * 100), (($y | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) }
+    }
+}
