@@ -679,3 +679,5 @@ hora_utc,btc,sugerencia,confianza,puntaje,ventana_inicio_utc,ventana_apertura,di
 2026-12-09T16:43:00Z,50682.93,Up,71,3.5,2026-12-09T16:30:00Z,50662.21,0.041,13,up,up,up,neutral,alcista,,,,0.38,,,,tend1h(+1.0); tend15m(+1.0); tend5m(+0.5); estructura15m_alcista(+1.0)
 2026-12-09T16:44:00Z,50693.43,Up,71,3.5,2026-12-09T16:30:00Z,50662.21,0.062,14,up,up,up,neutral,alcista,,,,0.38,,,,tend1h(+1.0); tend15m(+1.0); tend5m(+0.5); estructura15m_alcista(+1.0)
 2026-12-09T16:45:00Z,50739.26,Up,78,4.75,2026-12-09T16:45:00Z,50735.25,0.008,0,up,up,up,up,alcista,,,mecha_abajo,0.97,,,,tend1h(+1.0); tend15m(+1.0); tend5m(+0.5); tend1m(+0.5); estructura15m_alcista(+1.0); rechazo_abajo5m(+0.8)
+2026-12-09T16:46:00Z,50718.62,Up,76,4.25,2026-12-09T16:45:00Z,50735.25,-0.033,1,up,up,up,neutral,alcista,,,mecha_abajo,0.97,,,,tend1h(+1.0); tend15m(+1.0); tend5m(+0.5); estructura15m_alcista(+1.0); rechazo_abajo5m(+0.8)
+2026-12-09T16:47:00Z,50760.28,Up,78,4.75,2026-12-09T16:45:00Z,50735.25,0.049,2,up,up,up,up,alcista,,,mecha_abajo,0.97,,,,tend1h(+1.0); tend15m(+1.0); tend5m(+0.5); tend1m(+0.5); estructura15m_alcista(+1.0); rechazo_abajo5m(+0.8)
