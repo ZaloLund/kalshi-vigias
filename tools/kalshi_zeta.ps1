@@ -281,7 +281,8 @@ if ($tm.Count) {
 # corte 13c abajo). Por contrato, con comisiones. Veredicto con 100.
 $sg = @()
 try {
-    $txt = if ($env:KAISER_SUG) { Get-Content $env:KAISER_SUG -Raw } else { (Invoke-WebRequest 'https://raw.githubusercontent.com/ZaloLund/kaiser/termometro/termometro/sugerencia_btc.csv' -UseBasicParsing -TimeoutSec 10 -Headers @{ 'User-Agent' = 'vigia-script' }).Content }
+    $fSugL = Join-Path $reg 'sugerencia_btc.csv'   # si el analista de Kaiser corre dentro de la corrida de Zeta, escribe aca
+    $txt = if ($env:KAISER_SUG) { Get-Content $env:KAISER_SUG -Raw } elseif (Test-Path $fSugL) { Get-Content $fSugL -Raw } else { (Invoke-WebRequest 'https://raw.githubusercontent.com/ZaloLund/kaiser/termometro/termometro/sugerencia_btc.csv' -UseBasicParsing -TimeoutSec 10 -Headers @{ 'User-Agent' = 'vigia-script' }).Content }
     $sg = @($txt | ConvertFrom-Csv | Where-Object { $_.sugerencia -in 'Up', 'Down' })
 } catch { }
 if ($sg.Count) {
