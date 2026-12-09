@@ -126,7 +126,7 @@ if (Test-Path $fV) {
         $tr = $($tq = 15 - (& $D $_.min_rest); if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' })
         $mxb = & $D $_.max_bid_c; $fx = { param($t) if ($mxb -ge $t) { $t - $P - $comE - (& $Cc $t) } else { $agu } }
         $zr = if ($sz.ContainsKey($_.clave)) { $b = $sz[$_.clave]; $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) } else { $agu }
-        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
+        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Tk = $_.ticker; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
     })
     if ($vv.Count) {
         ""; "=== SENALES DE VELAS EN SOMBRA (Zalo): {0} entradas al libro real (c por contrato, con comisiones) ===" -f $vv.Count
@@ -196,7 +196,7 @@ if (Test-Path $fEZ) {
         $rr = Resultado $_.ticker; $agu = if ($rr) { $(if (($rr -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 }) - $P - $comE } else { $null }
         $vr = $ezv[$_.clave]; $alt = { param($x) if ($x) { $bb = & $D $x; $bb - $P - $comE - $(if ($bb -gt 0) { & $Cc $bb } else { 0 }) } else { $agu } }
         $n = [Math]::Floor($banca / 8 / ($P / 100))
-        [pscustomobject]@{ P = $P; Tipo = $_.tipo; Agu = $agu; V20 = $(if ($vr) { & $alt $vr.corte20_c }); VZ = $(if ($vr) { & $alt $vr.zona_c }); VV = $(if ($vr) { & $alt $vr.vela_c }); TieneV = [bool]$vr; Motivo = $_.motivo; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); C = $c; Usd = $n * $c / 100 }
+        [pscustomobject]@{ P = $P; Tipo = $_.tipo; Tk = $_.ticker; Agu = $agu; V20 = $(if ($vr) { & $alt $vr.corte20_c }); VZ = $(if ($vr) { & $alt $vr.zona_c }); VV = $(if ($vr) { & $alt $vr.vela_c }); TieneV = [bool]$vr; Motivo = $_.motivo; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); C = $c; Usd = $n * $c / 100 }
     })
     if ($ez.Count) {
         $g = @($ez | Where-Object { $_.C -gt 0 }); $p = @($ez | Where-Object { $_.C -le 0 })
@@ -351,5 +351,129 @@ if ($sg.Count) {
         foreach ($g in ($ks | Group-Object Tramo | Sort-Object Name)) { & $lin $g.Name @($g.Group) }
         $fl = @($ks | Where-Object Flip); if ($fl.Count) { & $lin 'flips' $fl }
         if ($ks.Count -lt 100) { "(veredicto con 100: van $($ks.Count))" }
+    }
+}
+
+# ===================================================================================================================
+# IDEAS DE OTROS BOTS DE BTC 15 MIN (9/12, pedido de Zalo via cerebro). Todo en sombra, sobre las mismas entradas de las
+# senales de velas ($vv) y de ESTILO ZALO ($ez). Comisiones: aca se cobra ceil(7*p*(1-p)) por CONTRATO, que es igual o mas
+# caro que el redondeo por ORDEN de Kalshi (Zeta en vivo ya cobra por orden, ComOrden): si una regla gana aca, gana alla.
+#  - VENTANA :00/:15/:30/:45 (un bot dice que la de :00 gana): resultado segun el minuto en que empieza la ventana.
+#  - ORDEN LIMITE (maker, sin comision en esta serie): en vez de comprar al ask, dejo una orden 3c y 5c abajo. Se llena si en
+#    lo que queda de ventana el ask de ese lado baja hasta mi precio (sin cola: optimista). Se mide si conviene y si las que se
+#    llenan son justo las malas (otro vendedor dice -5.8c en vivo por eso). Ultimas 48 h, con el libro por segundo de Zeta.
+#  - CONSENSO (bot de cassandraeloge): la senal coincide con el resultado de la ventana ANTERIOR y/o con SUGERENCIA KAISER.
+#  - CUIDAR LA BANCA: ESTILO ZALO con freno (3 perdidas seguidas = no mas ese dia) y tope diario de -$10; Kelly 0.25.
+#  - ANTI-SUERTE (bikigrg11): una senal PASA solo si con n>=20 gana despues de comision, gana en las dos mitades del tiempo y
+#    el bootstrap da P(promedio>0) >= 1-0.05/k (k = cantidad de senales probadas, correccion por muchas pruebas).
+# ===================================================================================================================
+[Threading.Thread]::CurrentThread.CurrentCulture = $inv   # numeros con punto en todo lo que sigue
+$ventL = { param($tk) if ($tk -match '-(\d{2})$') { ':{0:00}' -f ((([int]$Matches[1]) + 45) % 60) } else { '?' } }
+$prevTk = { param($tk) if ($tk -match '^(KXBTC15M)-(\d{2}[A-Z]{3}\d{2})(\d{2})(\d{2})-\d{2}$') { $d = [datetime]::ParseExact($Matches[2] + $Matches[3] + $Matches[4], 'yyMMMddHHmm', $inv).AddMinutes(-15); '{0}-{1}{2}{3}-{4}' -f $Matches[1], $d.ToString('yy', $inv), $d.ToString('MMM', $inv).ToUpper(), $d.ToString('ddHHmm', $inv), $d.ToString('mm', $inv) } }
+$avO = { param($z, $k) if (@($z).Count) { ((@($z) | Measure-Object $k -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' } else { '-' } }
+$vvI = @($vv | Where-Object { $_.Tk })
+if ($vvI.Count) {
+    ""; "=== IDEAS DE OTROS BOTS (en sombra, mismas entradas; c por contrato con comision) ==="
+    "Por ventana (minuto en que empieza):"
+    foreach ($g in ($vvI | Group-Object { & $ventL $_.Tk } | Sort-Object Name)) { $x = @($g.Group); "  senales de velas {0}  n={1,3} | gana al cierre {2,3}% | aguantar {3,7} | fijo 75 {4,7}" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avO $x 'Agu'), (& $avO $x 'F75') }
+    $ezI = @($ez | Where-Object { $_.Tk }); foreach ($g in ($ezI | Group-Object { & $ventL $_.Tk } | Sort-Object Name)) { $x = @($g.Group); "  estilo Zalo      {0}  n={1,3} | promedio {2,7}" -f $g.Name, $x.Count, (& $avO $x 'C') }
+
+    # CONSENSO: ventana anterior y Kaiser
+    $kmin = @{}; foreach ($s in $sg) { if ($s.T) { $kmin[$s.T.ToString('yyyy-MM-dd HH:mm')] = $s.sugerencia } }
+    $con = foreach ($e in $vvI) {
+        $pr = Resultado (& $prevTk $e.Tk); $pa = if ($pr) { $(if ($pr -eq 'yes') { 'Up' } else { 'Down' }) } else { $null }
+        $ka = $kmin[$e.Hora.ToString('yyyy-MM-dd HH:mm')]
+        [pscustomobject]@{ Prev = $(if (-not $pa) { 'sin dato' } elseif ($pa -eq $e.Lado) { 'igual' } else { 'contra' }); Kai = $(if (-not $ka) { 'sin dato' } elseif ($ka -eq $e.Lado) { 'igual' } else { 'contra' }); Agu = $e.Agu; F75 = $e.F75; Gana = $e.Gana }
+    }
+    "Consenso (senales de velas):"
+    foreach ($k in 'Prev', 'Kai') { foreach ($g in ($con | Group-Object $k | Sort-Object Name)) { $x = @($g.Group); "  {0,-28} n={1,3} | gana al cierre {2,3}% | aguantar {3,7} | fijo 75 {4,7}" -f $(if ($k -eq 'Prev') { "ventana anterior $($g.Name)" } else { "Kaiser $($g.Name)" }), $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avO $x 'Agu'), (& $avO $x 'F75') } }
+    $x = @($con | Where-Object { $_.Prev -eq 'igual' -and $_.Kai -eq 'igual' }); if ($x.Count) { "  {0,-28} n={1,3} | gana al cierre {2,3}% | aguantar {3,7} | fijo 75 {4,7}" -f 'las dos a favor', $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), (& $avO $x 'Agu'), (& $avO $x 'F75') }
+
+    # ORDEN LIMITE (maker), ultimas 48 h
+    $vvL = @($vvI | Where-Object { $_.Hora -ge (Get-Date).AddHours(-48) })
+    if ($vvL.Count) {
+        $q0 = ($vvL | Measure-Object Hora -Minimum).Minimum.ToString('yyyy-MM-dd HH:mm:ss', $inv); $q1 = ($vvL | Measure-Object Hora -Maximum).Maximum.AddMinutes(16).ToString('yyyy-MM-dd HH:mm:ss', $inv)
+        $tks = @{}; foreach ($e in $vvL) { $tks[$e.Tk] = $true }
+        $lb2 = @{}
+        foreach ($a in @(Get-ChildItem (Join-Path $reg 'logs') -Filter '*_zeta.csv' -ErrorAction SilentlyContinue) + @(Get-Item (Join-Path $reg 'zeta_seg_log.csv') -ErrorAction SilentlyContinue)) {
+            foreach ($ln in [IO.File]::ReadLines($a.FullName)) {
+                if ($ln.Length -lt 20 -or [string]::CompareOrdinal($ln.Substring(0, 19), $q0) -lt 0 -or [string]::CompareOrdinal($ln.Substring(0, 19), $q1) -gt 0) { continue }
+                $x = $ln.Split(','); if (-not $tks.ContainsKey($x[1])) { continue }
+                if (-not $lb2.ContainsKey($x[1])) { $lb2[$x[1]] = New-Object System.Collections.Generic.List[object] }
+                $lb2[$x[1]].Add(@([datetime]::ParseExact($x[0].Substring(0, 19), 'yyyy-MM-dd HH:mm:ss', $inv), [double]::Parse($x[3], $inv), [double]::Parse($x[5], $inv)))
+            }
+        }
+        $mk = foreach ($e in $vvL) {
+            if (-not $lb2.ContainsKey($e.Tk)) { continue }
+            $fin = if ($e.Gana) { 100 } else { 0 }; $o = [ordered]@{ Agu = $e.Agu }
+            foreach ($dd in 3, 5) {
+                $L = $e.P - $dd; $ll = $false
+                foreach ($q in $lb2[$e.Tk]) { if ($q[0] -le $e.Hora) { continue }; $a = if ($e.Lado -eq 'Up') { $q[1] } else { $q[2] }; if ($a -gt 0 -and $a -le $L) { $ll = $true; break } }
+                $o["L$dd"] = $ll; $o["C$dd"] = $(if ($ll) { $fin - $L } else { 0 })
+            }
+            [pscustomobject]$o
+        }
+        $mk = @($mk)
+        if ($mk.Count) {
+            "Orden limite en vez de comprar al ask (ultimas 48 h, {0} senales con libro; sin comision de maker; si no se llena = 0):" -f $mk.Count
+            "  comprar al ask (taker)      aguantar {0} por senal" -f (& $avO $mk 'Agu')
+            foreach ($dd in 3, 5) {
+                $si = @($mk | Where-Object { $_."L$dd" }); $no = @($mk | Where-Object { -not $_."L$dd" })
+                "  limite {0}c abajo: se llena {1,3}% | {2} por senal | las llenadas al ask habrian dado {3}, las no llenadas {4}" -f $dd, [Math]::Round($si.Count / $mk.Count * 100), (& $avO $mk "C$dd"), (& $avO $si 'Agu'), (& $avO $no 'Agu')
+            }
+        }
+    }
+}
+
+# CUIDAR LA BANCA (ESTILO ZALO en orden): freno de 3 perdidas seguidas por dia y tope diario de -$10
+if ($ez.Count) {
+    $sec = @($ez | Sort-Object Hora); $normal = ($sec | Measure-Object Usd -Sum).Sum
+    $fr = 0.0; $tp = 0.0
+    foreach ($g in ($sec | Group-Object { $_.Hora.Date })) {
+        $racha = 0; $stop = $false; foreach ($x in $g.Group) { if ($stop) { break }; $fr += $x.Usd; if ($x.Usd -le 0) { $racha++ } else { $racha = 0 }; if ($racha -ge 3) { $stop = $true } }
+        $dia = 0.0; foreach ($x in $g.Group) { if ($dia -le -10) { break }; $dia += $x.Usd; $tp += $x.Usd }
+    }
+    "Cuidar la banca (ESTILO ZALO, {0} compras): normal {1} | con freno de 3 perdidas seguidas {2} | con tope diario -`$10 {3}" -f $sec.Count, (& $pl $normal), (& $pl $fr), (& $pl $tp)
+}
+
+# ANTI-SUERTE + KELLY 0.25: por senal de velas (aguantar y fijo 75) y ESTILO ZALO
+if (-not ('ZetaBoot' -as [type])) {
+    Add-Type -TypeDefinition @'
+public static class ZetaBoot {
+    public static double ProbPositivo(double[] x, int veces, int semilla) {
+        var r = new System.Random(semilla); int pos = 0; int n = x.Length;
+        for (int b = 0; b < veces; b++) { double s = 0; for (int i = 0; i < n; i++) s += x[r.Next(n)]; if (s > 0) pos++; }
+        return (double)pos / veces;
+    }
+}
+'@
+}
+$cands = @()
+foreach ($g in ($vv | Group-Object S)) { $x = @($g.Group | Sort-Object Hora); foreach ($k in 'Agu', 'F75') { $cands += [pscustomobject]@{ N = "$($g.Name) / $(if ($k -eq 'Agu') { 'aguantar' } else { 'fijo 75' })"; X = [double[]]@($x | ForEach-Object { $_.$k }) } } }
+if ($ez.Count) { $cands += [pscustomobject]@{ N = 'ESTILO ZALO'; X = [double[]]@($ez | Sort-Object Hora | ForEach-Object { $_.C }) } }
+$prob = @($cands | Where-Object { $_.X.Count -ge 20 })
+if ($prob.Count) {
+    $kk = $prob.Count; $um = 1 - 0.05 / $kk
+    ""; "=== ANTI-SUERTE: una senal pasa si gana con comision, en las dos mitades y con bootstrap >= {0:0.000} ({1} pruebas con n>=20) ===" -f $um, $kk
+    foreach ($c in ($prob | Sort-Object { -($_.X | Measure-Object -Average).Average })) {
+        $x = $c.X; $n = $x.Count; $m = ($x | Measure-Object -Average).Average
+        $hm = [int]($n / 2); $m1 = ($x[0..($hm - 1)] | Measure-Object -Average).Average; $m2 = ($x[$hm..($n - 1)] | Measure-Object -Average).Average
+        $pb = [ZetaBoot]::ProbPositivo($x, 2000, 7)
+        $w = @($x | Where-Object { $_ -gt 0 }); $l = @($x | Where-Object { $_ -le 0 })
+        $kel = if ($w.Count -and $l.Count) { $b = ($w | Measure-Object -Average).Average / [Math]::Max(0.01, -($l | Measure-Object -Average).Average); $p = $w.Count / $n; [Math]::Max(0, 0.25 * ($p - (1 - $p) / $b)) } else { 0 }
+        $falla = @(); if ($m -le 0) { $falla += 'pierde' }; if ($m1 -le 0 -or $m2 -le 0) { $falla += 'no en las 2 mitades' }; if ($pb -lt $um) { $falla += 'puede ser suerte' }
+        "  {0,-40} n={1,3} | {2,6}c | mitades {3,6}/{4,6} | bootstrap {5:0.000} | Kelly 0.25: {6,4:0.0}% | {7}" -f $c.N, $n, $m.ToString('+0.0;-0.0', $inv), $m1.ToString('+0.0;-0.0', $inv), $m2.ToString('+0.0;-0.0', $inv), $pb, (100 * $kel), $(if ($falla.Count) { 'NO: ' + ($falla -join ', ') } else { 'PASA' })
+    }
+}
+
+# INDICE PROXY (velas al segundo, 9/12): que habria dicho Coinbase al cierre vs el promedio del ultimo minuto vs el indice
+$fIXr = Join-Path $reg 'indice_proxy.csv'
+if (Test-Path $fIXr) {
+    $ix = @(Import-Csv $fIXr | ForEach-Object { $r = Resultado $_.ticker; if (-not $r) { return }; $o = & $D $_.objetivo; $up = $r -eq 'yes'
+        [pscustomobject]@{ Cb = (((& $D $_.coinbase_final) -ge $o) -eq $up); Cb60 = (((& $D $_.coinbase_prom60) -ge $o) -eq $up); Ix60 = (((& $D $_.indice_prom60) -ge $o) -eq $up); Dem = & $D $_.demora_ws_s; Ws = ($_.velas -eq 'websocket') } })
+    if ($ix.Count) {
+        $pc = { param($k) [Math]::Round(@($ix | Where-Object $k).Count / $ix.Count * 100, 1) }
+        ""; "=== INDICE PROXY (con que liquida Kalshi), {0} ventanas: acierta el resultado Coinbase al cierre {1}% | promedio 60 s de Coinbase {2}% | promedio 60 s del indice (Coinbase+Kraken+Bitstamp) {3}% ===" -f $ix.Count, (& $pc 'Cb'), (& $pc 'Cb60'), (& $pc 'Ix60')
+        "  demora del WebSocket (mediana de las medianas): {0:0.000} s | velas al segundo en uso: {1} de {2} ventanas" -f (@($ix | Sort-Object Dem)[[int]($ix.Count / 2)].Dem), @($ix | Where-Object Ws).Count, $ix.Count
     }
 }

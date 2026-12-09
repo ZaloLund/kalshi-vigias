@@ -155,6 +155,46 @@ function Libro {
 }
 function Spot { [double]::Parse((Invoke-RestMethod 'https://api.exchange.coinbase.com/products/BTC-USD/ticker' -Headers $h -TimeoutSec 3).price, $inv) }
 
+# --- 9/12: VELAS AL SEGUNDO (pedido de Zalo) ---
+# tools\btc_segundo.ps1 corre al lado (lo lanza nube_correr.ps1), escucha cada operacion de Coinbase por WebSocket y deja las
+# velas de 1 min de los ultimos ~30 min en registros/.btc_ws_velas.csv (demora medida ~0.05 s). Si el archivo esta fresco
+# (< 5 s), esas velas reemplazan a las de /candles en los minutos recientes: las senales ven la vela que cierra al segundo.
+# Si el WebSocket se cae, queda /candles con start/end como respaldo. $script:velasFuente dice cual se uso.
+$script:velasCB = @(); $script:velasFuente = 'candles'; $fWSV = Join-Path $reg '.btc_ws_velas.csv'; $fWSE = Join-Path $reg '.btc_ws_estado.csv'
+function Velas-WS {
+    $script:velasFuente = 'candles'
+    try {
+        if (-not (Test-Path $fWSV) -or ((Get-Date) - (Get-Item $fWSV).LastWriteTime).TotalSeconds -gt 5) { return }
+        $d = @{}; foreach ($x in $script:velasCB) { $d[[long]$x[0]] = $x }
+        $n = 0
+        foreach ($l in [IO.File]::ReadAllLines($fWSV)) {
+            if ($l -notmatch '^\d') { continue }
+            $c = $l.Split(','); $d[[long]$c[0]] = @([long]$c[0], [double]::Parse($c[1], $inv), [double]::Parse($c[2], $inv), [double]::Parse($c[3], $inv), [double]::Parse($c[4], $inv), [double]::Parse($c[5], $inv)); $n++
+        }
+        if ($n -eq 0) { return }
+        $script:velas1 = @($d.Keys | Sort-Object | ForEach-Object { , $d[$_] } | Select-Object -Last 290)
+        $script:velasFuente = 'websocket'
+    } catch { }
+}
+# INDICE PROXY (como CF Benchmarks, con el que liquida Kalshi: promedio de varios exchanges, y para el cierre el promedio de
+# las lecturas por segundo del ultimo minuto). En sombra: en el ultimo minuto de cada ventana junta Coinbase y el indice, y al
+# cambiar de ventana anota en registros/indice_proxy.csv que habria dicho cada uno contra el objetivo. El reporte lo compara con
+# el resultado real de Kalshi (caso del 7/12: Coinbase daba Up y cerro Down).
+$script:ixTk = ''; $script:ixStrike = 0; $script:ixL = New-Object System.Collections.Generic.List[object]; $script:ixDem = -1; $fIX = Join-Path $reg 'indice_proxy.csv'
+function Indice-Proxy([double]$segR) {
+    $lb = $script:libro
+    if ($script:ixTk -and $lb.Tk -ne $script:ixTk -and $script:ixL.Count) {
+        $L = $script:ixL; $cbP = ($L | Measure-Object Cb -Average).Average; $ixP = ($L | Measure-Object Ix -Average).Average
+        Anotar $fIX 'ticker,objetivo,lecturas,coinbase_final,coinbase_prom60,indice_final,indice_prom60,demora_ws_s,velas' @($script:ixTk, (F $script:ixStrike), $L.Count, (F $L[-1].Cb), (F $cbP '0.00'), (F $L[-1].Ix), (F $ixP '0.00'), (F $script:ixDem '0.000'), $script:velasFuente)
+        $script:ixL.Clear()
+    }
+    $script:ixTk = $lb.Tk; $script:ixStrike = $script:strike
+    if ($segR -gt 62) { return }
+    $ix = 0.0
+    try { if ((Test-Path $fWSE) -and ((Get-Date) - (Get-Item $fWSE).LastWriteTime).TotalSeconds -le 5) { $c = ([IO.File]::ReadAllLines($fWSE))[1].Split(','); $ix = [double]::Parse($c[4], $inv); $script:ixDem = [double]::Parse($c[7], $inv) } } catch { }
+    if ($ix -gt 0) { $script:ixL.Add([pscustomobject]@{ Cb = $script:spot; Ix = $ix }) }
+}
+
 # --- volatilidad, velas de 1 min y zonas ---
 $script:sd1 = 0.05; $script:velas1 = @(); $script:velasT = [datetime]::MinValue; $script:zonas = @(); $script:zonasT = [datetime]::MinValue
 function Velas {
@@ -169,13 +209,14 @@ function Velas {
             # 7/12: Coinbase entrega las velas de 1 min ~2 min tarde y a veces sin la que esta en curso. Las senales leen v[-2] como
             # la recien cerrada, asi que si la ultima ya cerro se agrega una copia como "en curso" para no perder una vela.
             if ($v.Count -and [long]$v[-1][0] + 60 -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { $u = $v[-1]; $v += , @(([long]$u[0] + 60), $u[4], $u[4], $u[4], $u[4], 0) }
-            $script:velas1 = $v
+            $script:velasCB = $v; $script:velas1 = $v
             $ret = for ($j = $v.Count - 61; $j -lt $v.Count - 1; $j++) { ([double]$v[$j + 1][4] - [double]$v[$j][4]) / [double]$v[$j][4] * 100 }
             $mu = ($ret | Measure-Object -Average).Average
             $sd = [Math]::Sqrt((($ret | ForEach-Object { ($_ - $mu) * ($_ - $mu) }) | Measure-Object -Average).Average)
             if ($sd -gt 0) { $script:sd1 = $sd }
         } catch { }
     }
+    Velas-WS
     if (((Get-Date) - $script:zonasT).TotalMinutes -ge 5) {
         $script:zonasT = Get-Date
         try {
@@ -549,6 +590,20 @@ function Apertura-Revisar {
 # <= 1.2x el normal, todas juntas <= 2x, sin devolver mas del 40% de la subida) y una vela que cierra abajo del piso plano ->
 # el otro lado (suele volver al inicio de la subida). Pariente de AGOTAMIENTO BANG. Lado a 20-60c.
 $script:bartVista = 0
+# 9/12 (ideas de otros bots, via cerebro): REVERSION DE PICO. Vela de 1 min que se mueve 0.12%+ y en los 5 minutos siguientes
+# ninguna vela cierra mas alla de ella (el pico no se confirma) -> lado contrario. Una vez por pico. En sombra.
+$script:revVista = 0
+function Reversion-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 10) { return @() }
+    $ib = $v.Count - 2; $ip = $ib - 5; $tp = [long]$v[$ip][0]; if ($tp -le $script:revVista) { return @() }
+    $o = [double]$v[$ip][3]; $cp = [double]$v[$ip][4]; if ($o -le 0) { return @() }
+    $mv = ($cp - $o) / $o * 100; if ([Math]::Abs($mv) -lt 0.12) { return @() }
+    $script:revVista = $tp
+    $cs = @(($ip + 1)..$ib | ForEach-Object { [double]$v[$_][4] })
+    if ($mv -gt 0 -and ($cs | Measure-Object -Maximum).Maximum -le $cp) { return [pscustomobject]@{ S = 'REVERSION DE PICO'; Lado = 'Down'; Det = "pico de +{0}% en 1 min sin confirmar en 5 min" -f (F $mv '0.00') } }
+    if ($mv -lt 0 -and ($cs | Measure-Object -Minimum).Minimum -ge $cp) { return [pscustomobject]@{ S = 'REVERSION DE PICO'; Lado = 'Up'; Det = "pico de {0}% en 1 min sin confirmar en 5 min" -f (F $mv '0.00') } }
+    @()
+}
 function Bart-Revisar {
     $v = $script:velas1; if ($v.Count -lt 75) { return @() }
     $tv = [long]$v[-2][0]; if ($tv -le $script:bartVista) { return @() }
@@ -588,7 +643,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar)
     $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
     $script:senVivo = @($sen)   # 8/12: Zeta en vivo compra RECHAZO MECHA e INDECISION
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
@@ -782,6 +837,7 @@ while ((Get-Date) -lt $fin) {
         Velas-Sombra $segR $fUp $false
         Favorito-Sombra $segR $fUp $false
         Estilo-Zalo $segR $false
+        Indice-Proxy $segR
         Anotar $fSeg 'hora,ticker,up_bid,up_ask,down_bid,down_ask,spot,justo_up,min_rest,atraso_s,banca,justo_modelo_up,sesgo' @($lb.T.ToString('yyyy-MM-dd HH:mm:ss.f', $inv), $lb.Tk, (F $lb.UpBid '0.0'), (F $lb.UpAsk '0.0'), (F $lb.DnBid '0.0'), (F $lb.DnAsk '0.0'), (F $script:spot), (F $fUp '0.0'), (F $script:minRest '0.0'), (F $script:atraso '0.0'), (F $script:banca), (F $fRaw '0.0'), $(if ($null -ne $script:sesgo) { F $script:sesgo '0.0' } else { '' }))
         $fresco = ((Get-Date) - $lb.T).TotalSeconds -le 5
 

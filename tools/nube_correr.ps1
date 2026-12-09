@@ -42,6 +42,8 @@ $pZ = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy',
 # registros/sugerencia_btc.csv, solo con datos publicos de Coinbase. No opera: el reporte de Zeta la mide en sombra (SUGERENCIA KAISER).
 # Copia de ZaloLund/kaiser (tools/kaiser_btc_analista.ps1 y contexto_btc.txt con la Fed); la mantiene el chat de Kaiser.
 $pK = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\kaiser_btc_analista.ps1', '-MaxMinutos', "$Minutos", '-Salida', 'registros\sugerencia_btc.csv', '-Contexto', 'contexto_btc.txt') -NoNewWindow -PassThru -RedirectStandardOutput "kaiser_analista.out" -RedirectStandardError "kaiser_analista.err"
+# VELAS AL SEGUNDO (9/12, pedido de Zalo): WebSocket de Coinbase + indice proxy (Coinbase, Kraken, Bitstamp). Zeta lee sus archivos.
+$pW = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'toolstc_segundo.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "btc_segundo.out" -RedirectStandardError "btc_segundo.err"
 Write-Output "Vigias prendidos a las $(Get-Date -Format 'HH:mm') (hora de Los Angeles), por $Minutos min."
 
 $fin = (Get-Date).AddMinutes($Minutos + 2)
@@ -54,7 +56,7 @@ while ((Get-Date) -lt $fin -and -not ($pN.HasExited -and $pB.HasExited)) {
     }
     Guardar "practica: datos de la nube $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 }
-foreach ($p in $pN, $pB, $pZ, $pK) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+foreach ($p in $pN, $pB, $pZ, $pK, $pW) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
 
 # Los registros segundo a segundo de esta corrida van a registros/logs (uno por corrida, para medir estrategias despues)
 $sello = Get-Date -Format 'yyyy-MM-dd_HHmm'
@@ -71,5 +73,5 @@ foreach ($m in 'near', 'btc') {   # libro real cada vuelta (7/12)
 $lz = Join-Path $reg "zeta_seg_log.csv"   # Zeta: libro + spot + valor justo cada ~1 s
 if (Test-Path $lz) { Move-Item $lz (Join-Path $reg "logs\${sello}_zeta.csv") -Force }
 Guardar "practica: fin de corrida $sello"
-foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err', 'kaiser_analista.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
+foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err', 'kaiser_analista.err', 'btc_segundo.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
 Write-Output "Listo."
