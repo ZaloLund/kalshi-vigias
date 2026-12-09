@@ -340,7 +340,7 @@ if ($sg.Count) {
             if ($hay75 -and $hayEz) { break }
         }
         $cf = & $D $s.confianza; $tq = 15 - $path[0].MR
-        $ks += [pscustomobject]@{ Conf = $(if ($cf -ge 75) { 'confianza 75+' } elseif ($cf -ge 50) { 'confianza 50-74' } else { 'confianza <50' }); Tramo = $(if ($tq -lt 3) { 'min 0-3' } elseif ($tq -lt 7) { 'min 3-7' } elseif ($tq -lt 10) { 'min 7-10' } else { 'min 10+' }); Flip = ($e.N -gt 1); Gana = ($fin -eq 100); Agu = $agu; C75 = $c75; Ez = $cez }
+        $ks += [pscustomobject]@{ Hora = $s.T; Gana2 = ($fin -eq 100); Conf = $(if ($cf -ge 75) { 'confianza 75+' } elseif ($cf -ge 50) { 'confianza 50-74' } else { 'confianza <50' }); Tramo = $(if ($tq -lt 3) { 'min 0-3' } elseif ($tq -lt 7) { 'min 3-7' } elseif ($tq -lt 10) { 'min 7-10' } else { 'min 10+' }); Flip = ($e.N -gt 1); Gana = ($fin -eq 100); Agu = $agu; C75 = $c75; Ez = $cez }
     }
     if ($ks.Count) {
         $av = { param($z, $k) (($z | Measure-Object $k -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' }
@@ -475,5 +475,60 @@ if (Test-Path $fIXr) {
         $pc = { param($k) [Math]::Round(@($ix | Where-Object $k).Count / $ix.Count * 100, 1) }
         ""; "=== INDICE PROXY (con que liquida Kalshi), {0} ventanas: acierta el resultado Coinbase al cierre {1}% | promedio 60 s de Coinbase {2}% | promedio 60 s del indice (Coinbase+Kraken+Bitstamp) {3}% ===" -f $ix.Count, (& $pc 'Cb'), (& $pc 'Cb60'), (& $pc 'Ix60')
         "  demora del WebSocket (mediana de las medianas): {0:0.000} s | velas al segundo en uso: {1} de {2} ventanas" -f (@($ix | Sort-Object Dem)[[int]($ix.Count / 2)].Dem), @($ix | Where-Object Ws).Count, $ix.Count
+    }
+}
+
+# ===================================================================================================================
+# POR HORA DEL DIA (9/12, pedido de Zalo: «mira cual es la mejor hora para operar»). Hora de LA. Sesiones: Europa 0:00-6:30,
+# apertura EE. UU. 6:30-8:00, EE. UU. 8:00-13:00, tarde 13:00-17:00, Asia/noche 17:00-24:00. Para senales de velas, ESTILO
+# ZALO, SUGERENCIA KAISER y Zeta en vivo: n, % que gana al cierre, c por contrato (aguantar, con comision) y el rango promedio
+# de BTC en la ventana de 15 min (velas de 15 min de Coinbase, ultimos 7 dias). Semana vs fin de semana. Una hora es «mejor»
+# solo si pasa el ANTI-SUERTE (n>=20, gana, en las 2 mitades, bootstrap con correccion por la cantidad de pruebas).
+# ===================================================================================================================
+[Threading.Thread]::CurrentThread.CurrentCulture = $inv
+$sesion = { param([datetime]$t) $m = $t.Hour * 60 + $t.Minute; if ($m -lt 390) { '1 Europa 0:00-6:30' } elseif ($m -lt 480) { '2 apertura EE.UU. 6:30-8' } elseif ($m -lt 780) { '3 EE.UU. 8-13' } elseif ($m -lt 1020) { '4 tarde 13-17' } else { '5 Asia/noche 17-24' } }
+$tzH = [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')
+$rangos = @()
+try {
+    $fU = [DateTimeOffset]::UtcNow
+    foreach ($k in 0..2) {
+        $e1 = $fU.AddMinutes(-15 * 280 * $k); $e0 = $e1.AddMinutes(-15 * 280)
+        $raw = Invoke-RestMethod ("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=900&start={0}&end={1}" -f $e0.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), $e1.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)) -Headers $h -TimeoutSec 10
+        foreach ($c in $raw) { $t = [TimeZoneInfo]::ConvertTimeFromUtc([DateTimeOffset]::FromUnixTimeSeconds([long]$c[0]).UtcDateTime, $tzH); $rangos += [pscustomobject]@{ Hora = $t; R = [double]$c[2] - [double]$c[1] } }
+    }
+} catch { }
+$grupos = @()
+$grupos += , @('senales de velas', @($vv | ForEach-Object { [pscustomobject]@{ Hora = $_.Hora; Gana = $_.Gana; C = $_.Agu } }))
+$grupos += , @('ESTILO ZALO', @($ez | ForEach-Object { [pscustomobject]@{ Hora = $_.Hora; Gana = ($_.C -gt 0); C = $_.C } }))
+$grupos += , @('SUGERENCIA KAISER', @($ks | Where-Object { $_.Hora } | ForEach-Object { [pscustomobject]@{ Hora = $_.Hora; Gana = $_.Gana2; C = $_.Agu } }))
+$fCv = Join-Path $reg 'zeta_cierres.csv'
+if (Test-Path $fCv) { $grupos += , @('Zeta en vivo', @(Import-Csv $fCv | Where-Object { [double]::Parse($_.contratos, $inv) -gt 0 } | ForEach-Object { $n = [double]::Parse($_.neto_usd, $inv); [pscustomobject]@{ Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Gana = ($n -gt 0); C = 100 * $n / [double]::Parse($_.contratos, $inv) } })) }
+$lnH = { param($nom, $x) $x = @($x); if (-not $x.Count) { return }; "  {0,-26} n={1,4} | gana {2,3}% | {3,7} por contrato" -f $nom, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), ((($x | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) + 'c') }
+""; "=== POR HORA DEL DIA (hora de LA; aguantar al cierre, con comision) ==="
+if ($rangos.Count) {
+    "Rango promedio de BTC en 15 min (ultimos {0} dias):" -f [Math]::Round((($rangos | Measure-Object Hora -Maximum).Maximum - ($rangos | Measure-Object Hora -Minimum).Minimum).TotalDays)
+    foreach ($g in ($rangos | Group-Object { & $sesion $_.Hora } | Sort-Object Name)) { "  {0,-26} `${1,4} | semana `${2,4} | finde `${3,4}" -f $g.Name.Substring(2), [Math]::Round(($g.Group | Measure-Object R -Average).Average), [Math]::Round((@($g.Group | Where-Object { $_.Hora.DayOfWeek -notin 'Saturday', 'Sunday' }) | Measure-Object R -Average).Average), [Math]::Round((@($g.Group | Where-Object { $_.Hora.DayOfWeek -in 'Saturday', 'Sunday' }) | Measure-Object R -Average).Average) }
+}
+$pruebas = @()
+foreach ($gr in $grupos) {
+    $nom = $gr[0]; $x = @($gr[1]); if (-not $x.Count) { continue }
+    "{0} ({1}):" -f $nom, $x.Count
+    foreach ($g in ($x | Group-Object { & $sesion $_.Hora } | Sort-Object Name)) { & $lnH $g.Name.Substring(2) $g.Group; $pruebas += [pscustomobject]@{ N = "$nom / $($g.Name.Substring(2))"; X = [double[]]@($g.Group | Sort-Object Hora | ForEach-Object { $_.C }) } }
+    & $lnH 'semana (lun-vie)' @($x | Where-Object { $_.Hora.DayOfWeek -notin 'Saturday', 'Sunday' })
+    & $lnH 'fin de semana' @($x | Where-Object { $_.Hora.DayOfWeek -in 'Saturday', 'Sunday' })
+    if ($nom -eq 'senales de velas') {
+        "  por hora (bloques de 1 h):"
+        foreach ($g in ($x | Group-Object { $_.Hora.Hour } | Sort-Object { [int]$_.Name })) { $y = @($g.Group); "    {0,2}h n={1,3} | gana {2,3}% | {3,7}" -f [int]$g.Name, $y.Count, [Math]::Round(@($y | Where-Object Gana).Count / $y.Count * 100), ((($y | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) + 'c') }
+    }
+}
+$prH = @($pruebas | Where-Object { $_.X.Count -ge 20 })
+if ($prH.Count) {
+    $umH = 1 - 0.05 / $prH.Count
+    "Anti-suerte por sesion (n>=20; {0} pruebas; bootstrap >= {1:0.000}):" -f $prH.Count, $umH
+    foreach ($c in $prH) {
+        $x = $c.X; $n = $x.Count; $m = ($x | Measure-Object -Average).Average; $hm = [int]($n / 2)
+        $m1 = ($x[0..($hm - 1)] | Measure-Object -Average).Average; $m2 = ($x[$hm..($n - 1)] | Measure-Object -Average).Average; $pb = [ZetaBoot]::ProbPositivo($x, 2000, 11)
+        $fa = @(); if ($m -le 0) { $fa += 'pierde' }; if ($m1 -le 0 -or $m2 -le 0) { $fa += 'no en las 2 mitades' }; if ($pb -lt $umH) { $fa += 'puede ser suerte' }
+        "  {0,-44} n={1,3} | {2,6}c | mitades {3,6}/{4,6} | bootstrap {5:0.000} | {6}" -f $c.N, $n, $m.ToString('+0.0;-0.0', $inv), $m1.ToString('+0.0;-0.0', $inv), $m2.ToString('+0.0;-0.0', $inv), $pb, $(if ($fa.Count) { 'NO: ' + ($fa -join ', ') } else { 'PASA' })
     }
 }
