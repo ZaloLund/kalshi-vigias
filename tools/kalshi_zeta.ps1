@@ -271,3 +271,71 @@ if ($tm.Count) {
         foreach ($g in ($x | Group-Object Est | Sort-Object Name)) { $y = @($g.Group); "    {0,-9} n={1,3} | ganadas {2,3}% | promedio {3}c por contrato" -f $g.Name, $y.Count, [Math]::Round(@($y | Where-Object Gana).Count / $y.Count * 100), (($y | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) }
     }
 }
+
+# SUGERENCIA KAISER (8/12, idea de Zalo: Kaiser como ANALISTA DE BTC). Kaiser lee el grafico (velas 1m/5m/15m/1h, estructura,
+# zonas, volumen, FVG, rango de apertura, noticias) y deja una sugerencia por minuto en ZaloLund/kaiser, rama termometro,
+# termometro/sugerencia_btc.csv (hora_utc, sugerencia Up/Down/esperar, confianza 0-100, motivo, btc_precio, ticker).
+# Se mide en sombra REPRODUCIENDO cada sugerencia con el libro real que Zeta guarda cada ~1 s (registros/logs/*_zeta.csv):
+# en cada ventana entra con la primera sugerencia Up/Down (al ask real de ese minuto, 3+ min al cierre); si la sugerencia da
+# vuelta, entra del otro lado (hasta 4 por ventana). Salidas: aguantar, cash a 75, ESTILO ZALO (cash >= max(75, entrada+15),
+# corte 13c abajo). Por contrato, con comisiones. Veredicto con 100.
+$sg = @()
+try {
+    $txt = if ($env:KAISER_SUG) { Get-Content $env:KAISER_SUG -Raw } else { (Invoke-WebRequest 'https://raw.githubusercontent.com/ZaloLund/kaiser/termometro/termometro/sugerencia_btc.csv' -UseBasicParsing -TimeoutSec 10 -Headers @{ 'User-Agent' = 'vigia-script' }).Content }
+    $sg = @($txt | ConvertFrom-Csv | Where-Object { $_.sugerencia -in 'Up', 'Down' })
+} catch { }
+if ($sg.Count) {
+    $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
+    $tzLA = [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')
+    $aLA = { param($s) [TimeZoneInfo]::ConvertTimeFromUtc([datetime]::Parse($s, $inv, [Globalization.DateTimeStyles]::AdjustToUniversal), $tzLA) }
+    $sg = @($sg | ForEach-Object { $_ | Add-Member -Force T (& $aLA $_.hora_utc) -PassThru } | Sort-Object T)
+    $t0 = $sg[0].T.AddMinutes(-1); $t1 = $sg[-1].T.AddMinutes(16)
+    # libro real por ticker (solo el tramo que hace falta)
+    $lib = @{}
+    $arch = @(Get-ChildItem (Join-Path $reg 'logs') -Filter '*_zeta.csv' -ErrorAction SilentlyContinue) + @(Get-Item (Join-Path $reg 'zeta_seg_log.csv') -ErrorAction SilentlyContinue)
+    $s0 = $t0.ToString('yyyy-MM-dd HH:mm:ss', $inv); $s1 = $t1.ToString('yyyy-MM-dd HH:mm:ss', $inv); $minTk = @{}
+    foreach ($a in $arch) {
+        foreach ($ln in [IO.File]::ReadLines($a.FullName)) {   # rapido: filtra por hora como texto antes de partir la linea
+            if ($ln.Length -lt 20 -or [string]::CompareOrdinal($ln.Substring(0, 19), $s0) -lt 0 -or [string]::CompareOrdinal($ln.Substring(0, 19), $s1) -gt 0) { continue }
+            $x = $ln.Split(','); $t = [datetime]::ParseExact($x[0].Substring(0, 19), 'yyyy-MM-dd HH:mm:ss', $inv)
+            if (-not $lib.ContainsKey($x[1])) { $lib[$x[1]] = New-Object System.Collections.Generic.List[object] }
+            $lib[$x[1]].Add([pscustomobject]@{ T = $t; UB = [double]::Parse($x[2], $inv); UA = [double]::Parse($x[3], $inv); DB = [double]::Parse($x[4], $inv); DA = [double]::Parse($x[5], $inv); MR = [double]::Parse($x[8], $inv) })
+            $minTk[$t.ToString('yyyy-MM-dd HH:mm')] = $x[1]
+        }
+    }
+    foreach ($k in @($lib.Keys)) { $lib[$k] = @($lib[$k] | Sort-Object T) }
+    $estado = @{}; $ks = @()
+    foreach ($s in $sg) {
+        $tk = $s.ticker
+        if (-not $tk) { $tk = $minTk[$s.T.ToString('yyyy-MM-dd HH:mm')] }
+        if (-not $tk -or -not $lib.ContainsKey($tk)) { continue }
+        $e = if ($estado.ContainsKey($tk)) { $estado[$tk] } else { @{ N = 0; Lado = '' } }
+        if ($e.N -ge 4 -or $e.Lado -eq $s.sugerencia) { continue }
+        $path = @($lib[$tk] | Where-Object { $_.T -ge $s.T }); if (-not $path.Count -or ($path[0].T - $s.T).TotalSeconds -gt 60) { continue }
+        $up = $s.sugerencia -eq 'Up'; $P = if ($up) { $path[0].UA } else { $path[0].DA }
+        if ($P -le 0 -or $P -ge 99 -or $path[0].MR -lt 3) { continue }
+        $r = Resultado $tk; if (-not $r) { continue }
+        $e.N++; $e.Lado = $s.sugerencia; $estado[$tk] = $e
+        $comE = & $Cc $P; $fin = if (($r -eq 'yes') -eq $up) { 100 } else { 0 }; $agu = $fin - $P - $comE
+        $vende = { param($b) $b - $P - $comE - (& $Cc $b) }
+        $c75 = $agu; $cez = $agu; $hay75 = $false; $hayEz = $false
+        foreach ($q in $path) {
+            $b = if ($up) { $q.UB } else { $q.DB }; if ($b -le 0) { continue }
+            if (-not $hay75 -and $b -ge 75) { $c75 = & $vende $b; $hay75 = $true }
+            if (-not $hayEz -and ($b -ge [Math]::Max(75, $P + 15) -or $b -le $P - 13)) { $cez = & $vende $b; $hayEz = $true }
+            if ($hay75 -and $hayEz) { break }
+        }
+        $cf = & $D $s.confianza; $tq = 15 - $path[0].MR
+        $ks += [pscustomobject]@{ Conf = $(if ($cf -ge 75) { 'confianza 75+' } elseif ($cf -ge 50) { 'confianza 50-74' } else { 'confianza <50' }); Tramo = $(if ($tq -lt 3) { 'min 0-3' } elseif ($tq -lt 7) { 'min 3-7' } elseif ($tq -lt 10) { 'min 7-10' } else { 'min 10+' }); Flip = ($e.N -gt 1); Gana = ($fin -eq 100); Agu = $agu; C75 = $c75; Ez = $cez }
+    }
+    if ($ks.Count) {
+        $av = { param($z, $k) (($z | Measure-Object $k -Average).Average).ToString('+0.0;-0.0', $inv) + 'c' }
+        $lin = { param($n, $z) "  {0,-16} n={1,3} | gana al cierre {2,3}% | aguantar {3,7} | cash 75 {4,7} | estilo Zalo {5,7}" -f $n, $z.Count, [Math]::Round(@($z | Where-Object Gana).Count / $z.Count * 100), (& $av $z 'Agu'), (& $av $z 'C75'), (& $av $z 'Ez') }
+        ""; "=== SUGERENCIA KAISER (Kaiser como analista de BTC), en sombra con el libro real: {0} entradas de {1} sugerencias Up/Down ===" -f $ks.Count, $sg.Count
+        & $lin 'todas' $ks
+        foreach ($g in ($ks | Group-Object Conf | Sort-Object Name)) { & $lin $g.Name @($g.Group) }
+        foreach ($g in ($ks | Group-Object Tramo | Sort-Object Name)) { & $lin $g.Name @($g.Group) }
+        $fl = @($ks | Where-Object Flip); if ($fl.Count) { & $lin 'flips' $fl }
+        if ($ks.Count -lt 100) { "(veredicto con 100: van $($ks.Count))" }
+    }
+}
