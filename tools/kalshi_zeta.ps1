@@ -246,12 +246,12 @@ if ($sets.Count) {
 }
 
 # TERMOMETRO DE KAISER (8/12, pedido de Zalo: que Kaiser le pase senales a Zeta). Kaiser anota cada minuto su termometro de
-# Solana/memecoins en el repo publico ZaloLund/kaiser (termometro/termometro_kaiser.csv: hora_utc, termometro 0-100, estado
+# Solana/memecoins en el repo publico ZaloLund/kaiser, rama termometro (termometro/termometro_kaiser.csv, push cada ~15 min: hora_utc, termometro 0-100, estado
 # frio/tibio/caliente...). Solo en sombra: se busca el termometro del minuto de cada compra y se comparan aciertos y neto
 # segun frio, tibio o caliente. Si el archivo todavia no existe, esta seccion no sale.
 $tm = @{}
 try {
-    $txt = if ($env:KAISER_TERMO) { Get-Content $env:KAISER_TERMO -Raw } else { (Invoke-WebRequest 'https://raw.githubusercontent.com/ZaloLund/kaiser/main/termometro/termometro_kaiser.csv' -UseBasicParsing -TimeoutSec 10 -Headers @{ 'User-Agent' = 'vigia-script' }).Content }   # KAISER_TERMO: archivo local para probar
+    $txt = if ($env:KAISER_TERMO) { Get-Content $env:KAISER_TERMO -Raw } else { (Invoke-WebRequest 'https://raw.githubusercontent.com/ZaloLund/kaiser/termometro/termometro/termometro_kaiser.csv' -UseBasicParsing -TimeoutSec 10 -Headers @{ 'User-Agent' = 'vigia-script' }).Content }   # KAISER_TERMO: archivo local para probar
     foreach ($o in ($txt | ConvertFrom-Csv)) {
         $est = if ($o.estado) { $o.estado } elseif ($o.termometro) { $t0 = & $D $o.termometro; if ($t0 -lt 34) { 'frio' } elseif ($t0 -lt 67) { 'tibio' } else { 'caliente' } } else { $null }
         if ($est) { $tm[([datetime]::Parse($o.hora_utc, $inv, [Globalization.DateTimeStyles]::AdjustToUniversal)).ToString('yyyy-MM-dd HH:mm')] = $est }
