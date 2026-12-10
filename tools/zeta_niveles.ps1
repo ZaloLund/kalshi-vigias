@@ -80,6 +80,24 @@ function Soporte-Revisar {
             }
         }
     }
+    # 4) DOBLE PISO / DOBLE TECHO (10/12, practica de Zalo 1:01-1:05): minimo local a 0-0.5 velas normales arriba del minimo de los 20 min
+    #    previos (3+ min antes), con rebote de 1.5x en el medio, y la vela siguiente a favor. 5) TRAMPA SIGUIENTE (1:35): como TRAMPA pero
+    #    con volumen normal o alto y volviendo adentro en la vela siguiente (las de volumen bajo ya las cubre TRAMPA).
+    $pp = $ib - 1
+    foreach ($sg in 1, -1) {
+        $lo = if ($sg -eq 1) { $lows } else { [double[]]@($highs | ForEach-Object { -$_ }) }; $hi = if ($sg -eq 1) { $highs } else { [double[]]@($lows | ForEach-Object { -$_ }) }
+        if ($lo[$pp] -ge $lo[$pp - 1] -or $lo[$pp] -gt $lo[$ib] -or $sg * ($cie - $opens[$ib]) -le 0) { continue }
+        $iq = -1; $mn = [double]::MaxValue; for ($j = $pp - 20; $j -lt $pp; $j++) { if ($lo[$j] -lt $mn) { $mn = $lo[$j]; $iq = $j } }
+        if ($iq -gt $pp - 3 -or $lo[$pp] -lt $mn -or $lo[$pp] - $mn -gt 0.5 * $med) { continue }
+        $mx = ($hi[($iq + 1)..($pp - 1)] | Measure-Object -Maximum).Maximum
+        if ($mx -ge $mn + 1.5 * $med) { $sale += [pscustomobject]@{ S = $(if ($sg -eq 1) { 'DOBLE PISO' } else { 'DOBLE TECHO' }); Lado = $(if ($sg -eq 1) { 'Up' } else { 'Down' }); Zona = $sg * $mn; Det = "segundo toque en {0} (antes {1})" -f [Math]::Round($sg * $lo[$pp]), [Math]::Round($sg * $mn) } }
+    }
+    if ($volM -gt 0 -and $vols[$pp] -ge 0.8 * $volM) {
+        foreach ($par in @($script:nivPisos | ForEach-Object { , @($_, -1) }) + @($script:nivTechos | ForEach-Object { , @($_, 1) })) {
+            $niv = [double]$par[0]; $sg = [int]$par[1]; $pasa = $sg * ($closes[$pp] - $niv)
+            if ($pasa -gt 0 -and $pasa -lt 15 -and $sg * ($closes[$pp - 1] - $niv) -le 0 -and $sg * ($cie - $niv) -le 0) { $sale += [pscustomobject]@{ S = 'TRAMPA SIGUIENTE'; Lado = $(if ($sg -eq 1) { 'Down' } else { 'Up' }); Zona = $(if ($sg -eq 1) { [Math]::Max($highs[$pp], $highs[$ib]) } else { [Math]::Min($lows[$pp], $lows[$ib]) }); Det = "cerro afuera de {0} por {1} y la siguiente adentro" -f [Math]::Round($niv), [Math]::Round($pasa) }; break }
+        }
+    }
     foreach ($x in $sale) { $x | Add-Member SinContra $true }
     $sale
 }

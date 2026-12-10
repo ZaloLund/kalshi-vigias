@@ -707,6 +707,14 @@ function Bart-Revisar {
 # 9/12 noche (practica de Zalo): SOPORTE Y RESISTENCIA en sombra; ver tools\zeta_niveles.ps1
 . (Join-Path $PSScriptRoot 'zeta_niveles.ps1')
 $script:nivHecho = @{}; $fSN = Join-Path $reg 'sombra_nivel_salida.csv'
+# FILTRO DE TIEMPO (10/12, practica de Zalo): dolares por minuto que faltan al objetivo contra el ritmo (|cambio| medio por minuto, 15 min). Solo se anota.
+$fST = Join-Path $reg 'sombra_tiempo.csv'
+function Tiempo-Anotar([string]$clave, [string]$lado, [double]$segR) {
+    $v = $script:velas1; if ($v.Count -lt 20 -or $script:strike -le 0 -or $segR -lt 30) { return }
+    $suma = 0.0; for ($j = $v.Count - 16; $j -le $v.Count - 2; $j++) { $suma += [Math]::Abs([double]$v[$j][4] - [double]$v[$j - 1][4]) }
+    $pide = $(if ($lado -eq 'Up') { 1 } else { -1 }) * ($script:strike - $script:spot * (1 + $script:desf)) / ($segR / 60)
+    Anotar $fST 'clave,pide_min,ritmo_min' @($clave, (F $pide '0.00'), (F ($suma / 15) '0.00'))
+}
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -759,6 +767,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         if ($s.SinContra) { $script:nivHecho["$($lb.Tk)|$($s.S)|$($s.Lado)"] = 1 }
         $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
             J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0; Zona = $s.Zona; Zr = $null; Zrs = 0.0; Meta = (Nivel-Siguiente $s.Lado $script:spot); Nv = $null; Nvs = 0.0 })
+            Tiempo-Anotar $script:sv[$script:sv.Count - 1].Clave $s.Lado $segR
     }
 }
 $script:ssVela = @{}
