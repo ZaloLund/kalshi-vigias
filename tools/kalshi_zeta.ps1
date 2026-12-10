@@ -114,6 +114,7 @@ if (Test-Path $fS) {
 # a 75c, o vender cuando aparece una senal contraria (si no aparece, aguanta). Veredicto con 100 entradas por senal.
 $fV = Join-Path $reg 'sombra_velas.csv'
 if (Test-Path $fV) {
+    $sti = @{}; $fST0 = Join-Path $reg 'sombra_tiempo.csv'; if (Test-Path $fST0) { foreach ($o in (Import-Csv $fST0)) { $sti[$o.clave] = (& $D $o.pide_min) -gt (& $D $o.ritmo_min) } }   # 10/12: FILTRO DE TIEMPO
     $snv = @{}; $fSN0 = Join-Path $reg 'sombra_nivel_salida.csv'; if (Test-Path $fSN0) { foreach ($o in (Import-Csv $fSN0)) { $snv[$o.clave] = $o.nivel_c } }   # 9/12: SALIDA EN EL NIVEL
     $sz = @{}; $fSZ0 = Join-Path $reg 'sombra_subidon_zona.csv'; if (Test-Path $fSZ0) { foreach ($o in (Import-Csv $fSZ0)) { $sz[$o.clave] = & $D $o.zona_c } }   # 7/12: zona rota del SUBIDON EN EL PISO
     $Cc = { param($c) $q = $c / 100; [Math]::Ceiling(7 * $q * (1 - $q) - 1e-9) }
@@ -127,7 +128,7 @@ if (Test-Path $fV) {
         $tr = $($tq = 15 - (& $D $_.min_rest); if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' })
         $mxb = & $D $_.max_bid_c; $fx = { param($t) if ($mxb -ge $t) { $t - $P - $comE - (& $Cc $t) } else { $agu } }
         $zr = if ($sz.ContainsKey($_.clave)) { $b = $sz[$_.clave]; $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) } else { $agu }
-        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; HayN = $snv.ContainsKey($_.clave); Niv = $(if ($snv[$_.clave]) { $bn = & $D $snv[$_.clave]; $bn - $P - $comE - $(if ($bn -gt 0) { & $Cc $bn } else { 0 }) } else { $agu }); LlegoN = [bool]$snv[$_.clave]; Tk = $_.ticker; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
+        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; HayT = $sti.ContainsKey($_.clave); Lejos = [bool]$sti[$_.clave]; HayN = $snv.ContainsKey($_.clave); Niv = $(if ($snv[$_.clave]) { $bn = & $D $snv[$_.clave]; $bn - $P - $comE - $(if ($bn -gt 0) { & $Cc $bn } else { 0 }) } else { $agu }); LlegoN = [bool]$snv[$_.clave]; Tk = $_.ticker; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
     })
     if ($vv.Count) {
         ""; "=== SENALES DE VELAS EN SOMBRA (Zalo): {0} entradas al libro real (c por contrato, con comisiones) ===" -f $vv.Count
@@ -141,6 +142,8 @@ if (Test-Path $fV) {
         foreach ($g in ($xo | Group-Object S | Sort-Object Name)) { $x = @($g.Group); "  {0,-28} n={1,3} | gana al cierre {2,3}% | llega a 75c {3,3}% | aguantar {4,7} | fijo 75 {5,7} | vela contraria {6,7}" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object Llego75).Count / $x.Count * 100), (& $avg $x 'Agu'), (& $avg $x 'F75'), (& $avg $x 'Con') }
         # SALIDA EN EL NIVEL (practica de Zalo 9/12): vender cuando el spot llega al proximo piso o techo, contra aguantar y fijo 75
         $xn = @($vv | Where-Object HayN); if ($xn.Count) { "SALIDA EN EL NIVEL (mismas entradas):"; foreach ($g in @($xn | Group-Object S | Sort-Object Name) + @([pscustomobject]@{ Name = 'todas'; Group = $xn })) { $x = @($g.Group); "  {0,-30} n={1,3} | llega al nivel {2,3}% | en el nivel {3,7} | aguantar {4,7} | fijo 75 {5,7}" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object LlegoN).Count / $x.Count * 100), (& $avg $x 'Niv'), (& $avg $x 'Agu'), (& $avg $x 'F75') } }
+        # FILTRO DE TIEMPO (10/12): las entradas que piden mas $/min que el ritmo reciente son peores?
+        $xt = @($vv | Where-Object HayT); if ($xt.Count) { "FILTRO DE TIEMPO (pide = falta al objetivo por minuto, contra el ritmo):"; foreach ($g in @($xt | Group-Object S | Sort-Object Name) + @([pscustomobject]@{ Name = 'todas'; Group = $xt })) { $xa = @($g.Group | Where-Object { -not $_.Lejos }); $xb = @($g.Group | Where-Object Lejos); "  {0,-30} quedan n={1,3} {2,7} | descarta n={3,3} {4,7}" -f $g.Name, $xa.Count, $(if ($xa.Count) { & $avg $xa 'Agu' }), $xb.Count, $(if ($xb.Count) { & $avg $xb 'Agu' }) } }
         # SUBIDON EN EL PISO (practica de Zalo 10:30): salidas de la idea (vender a 70, 75 o 90, aguantar, o cuando se rompe el piso)
         $x = @($vv | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' })
         if ($x.Count) { "  SUBIDON EN EL PISO: llega a 70c {0}%, 75c {1}%, 90c {2}% | fijo 70 {3} | fijo 75 {4} | fijo 90 {5} | aguantar {6} | zona rota {7}" -f [Math]::Round(@($x | Where-Object { $_.Mx -ge 70 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.Mx -ge 75 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.Mx -ge 90 }).Count / $x.Count * 100), (& $avg $x 'F70'), (& $avg $x 'F75'), (& $avg $x 'F90'), (& $avg $x 'Agu'), (& $avg $x 'Zr') }
