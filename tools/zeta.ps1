@@ -817,6 +817,19 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
 #             de salto, entra en el acto). Hasta 4 entradas por ventana. Sin salida -> aguanta al cierre.
 # Registro: registros/estilo_zalo.csv (una fila por compra, con la salida y el motivo; el reporte cobra comisiones).
 $EZ_VIVO = $false   # 9/12: ESTILO ZALO solo en sombra (ver ENTRADA)
+# 9/12 (cerebro: CPI 10/12 y demas): FILTRO DE NOTICIAS en vivo. Lee contexto_btc.txt (raiz del repo, lo mantiene Kaiser; hora de LA)
+# cada 10 min; de 30 min antes a 30 min despues de cada evento Zeta no entra en vivo (la sombra sigue midiendo).
+$script:notT = [datetime]::MinValue; $script:notEv = @(); $fCtxZ = Join-Path (Split-Path $reg -Parent) 'contexto_btc.txt'
+function En-Noticia {
+    if (((Get-Date) - $script:notT).TotalMinutes -ge 10) {
+        $script:notT = Get-Date; $ev = @()
+        try { foreach ($l in (Get-Content $fCtxZ -Encoding UTF8)) { if ($l -match '^\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*\|') { $ev += [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm', $inv) } } } catch { }
+        $script:notEv = $ev
+    }
+    $ah = [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time'))
+    foreach ($t in $script:notEv) { if ([Math]::Abs(($ah - $t).TotalMinutes) -le 30) { return $true } }
+    $false
+}
 $script:ez = $null; $script:ezUlt = $null; $script:senTick = @(); $script:senVivo = @(); $script:fzTick = 0; $script:ezNueva = $null; $script:ezN = @{}; $script:ezVista = 0; $fEZ = Join-Path $reg 'estilo_zalo.csv'
 $script:ezVar = New-Object System.Collections.Generic.List[object]; $fEZV = Join-Path $reg 'estilo_zalo_variantes.csv'
 function EZ-Anotar($p, $sal, [string]$mot) {
@@ -968,7 +981,7 @@ while ((Get-Date) -lt $fin) {
         Recargar
         # 8/12: en vivo solo ESTILO ZALO, RECHAZO MECHA e INDECISION, en el minuto 2-10 de la ventana (faltan 5-13 min), light 1/8.
         $ezCompra = $script:ezNueva; $script:ezNueva = $null
-        $enHora = $segR -ge 300 -and $segR -le 780
+        $enHora = $segR -ge 300 -and $segR -le 780 -and -not (En-Noticia)   # 9/12: sin entradas en vivo +-30 min de una noticia (contexto_btc.txt)
         if (-not $script:pos -and $fresco -and $enHora -and $script:banca -ge 1 -and $script:entradasV -lt 4 -and $fUp -ge 0) {
             # 9/12 ~4 pm (cerebro, para cuidar la banca: 4 de 4 perdidas en vivo por el corte a 13c, banca $46.03): ESTILO ZALO queda SOLO
             # EN SOMBRA hasta decidir el corte. En vivo quedan RECHAZO MECHA e INDECISION. Para volver: $EZ_VIVO = $true.

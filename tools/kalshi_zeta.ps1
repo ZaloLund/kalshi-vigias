@@ -216,7 +216,7 @@ if (Test-Path $fEZ) {
 
 # VENTANAS DE LA FED (8/12, idea de los TikToks): la decision de tasas mueve BTC distinto. Esas ventanas se miran aparte
 # (siguen contando en los totales de arriba). Hora de Los Angeles; el anuncio del 9/12 es ~11 am (a confirmar).
-$FED = @(@{ Nombre = 'Fed 9/12'; Ini = [datetime]'2026-12-09 10:45'; Fin = [datetime]'2026-12-09 12:15' })
+$FED = @(@{ Nombre = 'Fed 9/12'; Ini = [datetime]'2026-12-09 10:45'; Fin = [datetime]'2026-12-09 12:15' }, @{ Nombre = 'CPI 10/12'; Ini = [datetime]'2026-12-10 05:15'; Fin = [datetime]'2026-12-10 06:45' })
 $enFed = { param($t) foreach ($e in $FED) { if ($t -ge $e.Ini -and $t -lt $e.Fin) { return $e.Nombre } }; $null }
 $fv1 = @($vv | Where-Object { & $enFed $_.Hora }); $fv2 = @($ez | Where-Object { & $enFed $_.Hora }); $fv3 = @($rows | Where-Object { & $enFed $_.Hora })
 if ($fv1.Count -or $fv2.Count -or $fv3.Count) {
