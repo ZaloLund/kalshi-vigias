@@ -1,0 +1,2 @@
+﻿ticker,objetivo,lecturas,coinbase_final,coinbase_prom60,indice_final,indice_prom60,demora_ws_s,velas
+KXBTC15M-26DEC101845-45,47145.31,56,46978.86,47011.17,46977.08,47010.34,0.031,websocket
