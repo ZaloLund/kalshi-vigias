@@ -230,6 +230,7 @@ function Velas {
                     foreach ($j in ($i - 2), ($i - 1), ($i + 1), ($i + 2)) { if ([double]$v[$j][2] -ge $hi) { $esH = $false }; if ([double]$v[$j][1] -le $lo) { $esL = $false } }
                     if ($esH) { $niv += $hi }; if ($esL) { $niv += $lo }
                 }
+                if ($g -eq 3600) { $script:velas60 = $v }   # 9/12: para NIVELES OBVIOS (dia anterior, apertura del dia)
                 $ref = [double]$v[-1][4]
             }
             $z = @(); foreach ($n in ($niv | Where-Object { [Math]::Abs($_ - $ref) / $ref -le 0.015 } | Sort-Object)) { if (-not $z.Count -or ($n - $z[-1]) / $n -gt 0.0005) { $z += $n } }
@@ -579,7 +580,7 @@ function Apertura-Revisar {
     $b = $v[-2]; $C = [double]$b[4]; $vb = [double]$b[5]
     $lado = if ($C -gt $hi) { 'Up' } elseif ($C -lt $lo) { 'Down' } else { $null }
     if (-not $lado) { return @() }
-    $script:apHecho[$tk] = 1
+    $script:apHecho[$tk] = 1; $script:apPend = @{ Tk = $tk; Lado = $lado; T = $tv; C = $C }
     $vm = (@($v[($v.Count - 22)..($v.Count - 3)]) | ForEach-Object { [double]$_[5] } | Measure-Object -Average).Average
     $rat = if ($vm -gt 0) { $vb / $vm } else { 1 }
     $otro = if ($lado -eq 'Up') { 'Down' } else { 'Up' }
@@ -590,6 +591,85 @@ function Apertura-Revisar {
 # <= 1.2x el normal, todas juntas <= 2x, sin devolver mas del 40% de la subida) y una vela que cierra abajo del piso plano ->
 # el otro lado (suele volver al inicio de la subida). Pariente de AGOTAMIENTO BANG. Lado a 20-60c.
 $script:bartVista = 0
+# ---- 9/12: ideas de los TikToks de Zalo (via cerebro), todas EN SOMBRA ----
+$tzZ = [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')
+$aLAz = { param([long]$t) [TimeZoneInfo]::ConvertTimeFromUtc([DateTimeOffset]::FromUnixTimeSeconds($t).UtcDateTime, $tzZ) }
+$medZ = { param($v, [int]$ib) $rr = [double[]]@(for ($j = [Math]::Max(0, $ib - 60); $j -lt $ib; $j++) { [double]$v[$j][2] - [double]$v[$j][1] }); [array]::Sort($rr); if ($rr.Count) { $rr[[int]($rr.Count / 2)] } else { 0 } }
+# SPRING DE WYCKOFF (el BART dado vuelta): rango de 20 velas (alto <= 8x el rango normal), 1-2 velas rompen el piso y la vela
+# recien cerrada vuelve a cerrar adentro -> Up. Al reves arriba (upthrust) -> Down. Lado a 20-60c.
+$script:sprVista = 0
+function Spring-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 90) { return @() }
+    $ib = $v.Count - 2; $tv = [long]$v[$ib][0]; if ($tv -le $script:sprVista) { return @() }; $script:sprVista = $tv
+    $md = & $medZ $v ($ib - 25); if ($md -le 0) { return @() }
+    $C = [double]$v[$ib][4]
+    foreach ($k in 1, 2) {
+        $r1 = $ib - $k - 1; $r0 = $r1 - 19
+        $fl = (@($r0..$r1) | ForEach-Object { [double]$v[$_][1] } | Measure-Object -Minimum).Minimum; $ce = (@($r0..$r1) | ForEach-Object { [double]$v[$_][2] } | Measure-Object -Maximum).Maximum
+        if ($ce - $fl -gt 8 * $md) { continue }
+        $rl = (@(($ib - $k)..$ib) | ForEach-Object { [double]$v[$_][1] } | Measure-Object -Minimum).Minimum; $rh = (@(($ib - $k)..$ib) | ForEach-Object { [double]$v[$_][2] } | Measure-Object -Maximum).Maximum
+        $pc = [double]$v[$ib - 1][4]
+        if ($rl -lt $fl - 0.1 * $md -and $C -gt $fl -and $C -gt [double]$v[$ib][3]) { return [pscustomobject]@{ S = 'SPRING (Wyckoff)'; Lado = 'Up'; Det = "rompio el piso {0} del rango hasta {1} y volvio a cerrar adentro en {2} vela(s)" -f (F $fl '0'), (F $rl '0'), ($k + 1) } }
+        if ($rh -gt $ce + 0.1 * $md -and $C -lt $ce -and $C -lt [double]$v[$ib][3]) { return [pscustomobject]@{ S = 'UPTHRUST (Wyckoff)'; Lado = 'Down'; Det = "rompio el techo {0} del rango hasta {1} y volvio a cerrar adentro en {2} vela(s)" -f (F $ce '0'), (F $rh '0'), ($k + 1) } }
+    }
+    @()
+}
+# NIVELES OBVIOS (la profecia autocumplida): numeros redondos de $500, maximo y minimo del dia anterior (UTC), apertura del dia
+# (UTC) y la EMA 200 de 1 min. La vela recien cerrada toca el nivel viniendo del otro lado y cierra rebotando -> ese lado. Para
+# comparar, lo mismo en un NIVEL CUALQUIERA (redondo + $237, que nadie mira). Uno por nivel cada 30 min. Lado a 20-60c.
+$script:nvVista = 0; $script:nvHecho = @{}
+function Nivel-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 210) { return @() }
+    $ib = $v.Count - 2; $tv = [long]$v[$ib][0]; if ($tv -le $script:nvVista) { return @() }; $script:nvVista = $tv
+    $md = & $medZ $v $ib; if ($md -le 0) { return @() }
+    $L = [double]$v[$ib][1]; $H = [double]$v[$ib][2]; $C = [double]$v[$ib][4]; $pc = [double]$v[$ib - 1][4]
+    $nv = @()
+    $r0 = [Math]::Floor($C / 500) * 500; foreach ($r in ($r0 - 500), $r0, ($r0 + 500), ($r0 + 1000)) { $nv += , @('NIVEL OBVIO: redondo $500', $r); $nv += , @('NIVEL CUALQUIERA (control)', $r + 237) }
+    $k = 2 / 201; $e = [double]$v[0][4]; for ($j = 1; $j -le $ib; $j++) { $e = [double]$v[$j][4] * $k + $e * (1 - $k) }; $nv += , @('NIVEL OBVIO: EMA 200', $e)
+    $h60 = $script:velas60
+    if ($h60 -and $h60.Count -gt 30) {
+        $hoy = [DateTimeOffset]::FromUnixTimeSeconds($tv).UtcDateTime.Date; $ayer = $hoy.AddDays(-1)
+        $dA = @($h60 | Where-Object { [DateTimeOffset]::FromUnixTimeSeconds([long]$_[0]).UtcDateTime.Date -eq $ayer })
+        $dH = @($h60 | Where-Object { [DateTimeOffset]::FromUnixTimeSeconds([long]$_[0]).UtcDateTime.Date -eq $hoy })
+        if ($dA.Count -ge 20) { $nv += , @('NIVEL OBVIO: dia anterior', ($dA | ForEach-Object { [double]$_[2] } | Measure-Object -Maximum).Maximum); $nv += , @('NIVEL OBVIO: dia anterior', ($dA | ForEach-Object { [double]$_[1] } | Measure-Object -Minimum).Minimum) }
+        if ($dH.Count) { $nv += , @('NIVEL OBVIO: apertura del dia', [double]$dH[0][3]) }
+    }
+    $tol = 0.25 * $md
+    foreach ($n in $nv) {
+        $nivN = $n[1]; $key = "$($n[0])|$([Math]::Round($nivN))"
+        if ($script:nvHecho.ContainsKey($key) -and $tv - $script:nvHecho[$key] -lt 1800) { continue }
+        if ($pc -gt $nivN + $tol -and $L -le $nivN + $tol -and $C -gt $nivN + $tol) { $script:nvHecho[$key] = $tv; return [pscustomobject]@{ S = $n[0]; Lado = 'Up'; Det = "toco {0} desde arriba y cerro rebotando en {1}" -f (F $nivN '0'), (F $C '0') } }
+        if ($pc -lt $nivN - $tol -and $H -ge $nivN - $tol -and $C -lt $nivN - $tol) { $script:nvHecho[$key] = $tv; return [pscustomobject]@{ S = $n[0]; Lado = 'Down'; Det = "toco {0} desde abajo y cerro rebotando en {1}" -f (F $nivN '0'), (F $C '0') } }
+    }
+    @()
+}
+# ORB 30 NY (el mejor del ranking del Nasdaq): rango de 6:30 a 7:00 am LA (los primeros 30 min de Nueva York). La primera vela
+# de 1 min que cierra afuera entre 7:00 y 9:00 am LA -> ese lado. Una por dia, de lunes a viernes. Lado a 10-85c.
+$script:orbDia = ''; $script:orbVista = 0
+function Orb-Revisar {
+    $v = $script:velas1; if ($v.Count -lt 60) { return @() }
+    $ib = $v.Count - 2; if ([long]$v[$ib][0] -le $script:orbVista) { return @() }; $script:orbVista = [long]$v[$ib][0]; $tl = & $aLAz ([long]$v[$ib][0])
+    if ($tl.DayOfWeek -in 'Saturday', 'Sunday' -or $script:orbDia -eq $tl.ToString('yyyy-MM-dd')) { return @() }
+    $m = $tl.Hour * 60 + $tl.Minute; if ($m -lt 420 -or $m -ge 540) { return @() }
+    $or = @($v | Where-Object { $x = & $aLAz ([long]$_[0]); $x.Date -eq $tl.Date -and ($x.Hour * 60 + $x.Minute) -ge 390 -and ($x.Hour * 60 + $x.Minute) -lt 420 }); if ($or.Count -lt 25) { return @() }
+    $hi = ($or | ForEach-Object { [double]$_[2] } | Measure-Object -Maximum).Maximum; $lo = ($or | ForEach-Object { [double]$_[1] } | Measure-Object -Minimum).Minimum; $C = [double]$v[$ib][4]
+    $lado = if ($C -gt $hi) { 'Up' } elseif ($C -lt $lo) { 'Down' } else { $null }; if (-not $lado) { return @() }
+    $script:orbDia = $tl.ToString('yyyy-MM-dd')
+    [pscustomobject]@{ S = 'ORB 30 NY'; Lado = $lado; Min = 10; Max = 85; Det = "cerro {0} afuera del rango 6:30-7:00 LA {1}-{2}" -f (F $C '0'), (F $lo '0'), (F $hi '0') }
+}
+# RUPTURA CONFIRMADA (TikTok: no entrar cuando rompe, esperar el cierre y una vela de continuacion): cuando APERTURA rompe, se
+# espera la vela siguiente; si cierra mas alla en la misma direccion -> 'APERTURA: confirmada'. Se compara con entrar al romper.
+$script:apPend = $null
+function Confirmada-Revisar {
+    $p = $script:apPend; $v = $script:velas1; if (-not $p -or $v.Count -lt 3 -or -not $script:m) { return @() }
+    $ib = $v.Count - 2; $tv = [long]$v[$ib][0]; if ($tv -le $p.T) { return @() }
+    $script:apPend = $null
+    if ($p.Tk -ne $script:m.ticker -or $tv -ne $p.T + 60) { return @() }
+    $C = [double]$v[$ib][4]
+    if (($p.Lado -eq 'Up' -and $C -gt $p.C) -or ($p.Lado -eq 'Down' -and $C -lt $p.C)) { return [pscustomobject]@{ S = 'APERTURA: confirmada'; Lado = $p.Lado; Min = 10; Max = 85; Det = "la vela siguiente a la ruptura cerro en {0}, mas alla de {1}" -f (F $C '0'), (F $p.C '0') } }
+    @()
+}
+
 # 9/12 (ideas de otros bots, via cerebro): REVERSION DE PICO. Vela de 1 min que se mueve 0.12%+ y en los 5 minutos siguientes
 # ninguna vela cierra mas alla de ella (el pico no se confirma) -> lado contrario. Una vez por pico. En sombra.
 $script:revVista = 0
@@ -643,7 +723,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar) + @(Spring-Revisar) + @(Nivel-Revisar) + @(Orb-Revisar) + @(Confirmada-Revisar)
     $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
     $script:senVivo = @($sen)   # 8/12: Zeta en vivo compra RECHAZO MECHA e INDECISION
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
@@ -736,6 +816,7 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
 #   Flip    : despues de cortar puede entrar al otro lado en la misma ventana si aparece la senal (si la vela en contra sirve
 #             de salto, entra en el acto). Hasta 4 entradas por ventana. Sin salida -> aguanta al cierre.
 # Registro: registros/estilo_zalo.csv (una fila por compra, con la salida y el motivo; el reporte cobra comisiones).
+$EZ_VIVO = $false   # 9/12: ESTILO ZALO solo en sombra (ver ENTRADA)
 $script:ez = $null; $script:ezUlt = $null; $script:senTick = @(); $script:senVivo = @(); $script:fzTick = 0; $script:ezNueva = $null; $script:ezN = @{}; $script:ezVista = 0; $fEZ = Join-Path $reg 'estilo_zalo.csv'
 $script:ezVar = New-Object System.Collections.Generic.List[object]; $fEZV = Join-Path $reg 'estilo_zalo_variantes.csv'
 function EZ-Anotar($p, $sal, [string]$mot) {
@@ -889,7 +970,9 @@ while ((Get-Date) -lt $fin) {
         $ezCompra = $script:ezNueva; $script:ezNueva = $null
         $enHora = $segR -ge 300 -and $segR -le 780
         if (-not $script:pos -and $fresco -and $enHora -and $script:banca -ge 1 -and $script:entradasV -lt 4 -and $fUp -ge 0) {
-            if ($ezCompra -and $ezCompra.Tk -eq $lb.Tk) {
+            # 9/12 ~4 pm (cerebro, para cuidar la banca: 4 de 4 perdidas en vivo por el corte a 13c, banca $46.03): ESTILO ZALO queda SOLO
+            # EN SOMBRA hasta decidir el corte. En vivo quedan RECHAZO MECHA e INDECISION. Para volver: $EZ_VIVO = $true.
+            if ($EZ_VIVO -and $ezCompra -and $ezCompra.Tk -eq $lb.Tk) {
                 $script:fairLado = if ($ezCompra.Lado -eq 'Up') { $fUp } else { 100 - $fUp }
                 Comprar "ESTILO ZALO $($ezCompra.Tipo)" $ezCompra.Lado ("estilo Zalo: {0} a {1}c, entrada {2} de la ventana" -f $ezCompra.Tipo, (F $ezCompra.P '0'), $ezCompra.N) 0 $false $false
             }

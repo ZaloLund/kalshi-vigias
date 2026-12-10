@@ -532,3 +532,62 @@ if ($prH.Count) {
         "  {0,-44} n={1,3} | {2,6}c | mitades {3,6}/{4,6} | bootstrap {5:0.000} | {6}" -f $c.N, $n, $m.ToString('+0.0;-0.0', $inv), $m1.ToString('+0.0;-0.0', $inv), $m2.ToString('+0.0;-0.0', $inv), $pb, $(if ($fa.Count) { 'NO: ' + ($fa -join ', ') } else { 'PASA' })
     }
 }
+
+# ===================================================================================================================
+# IDEAS DE LOS TIKTOKS DE ZALO (9/12, via cerebro), en sombra sobre las senales de velas ($vv):
+#  - TRES TEMPORALIDADES: entrar solo si la tendencia de 1 h (EMA 9/21 con la vela de 1 h ya cerrada) va a favor.
+#  - KILLZONES (hora de LA): Londres 23-2, NY 4-7, superposicion 5-9, silver bullet 7-8. Se solapan: cada una aparte.
+#  - FILTRO DE NOTICIAS: +-30 min de cada evento de contexto_btc.txt (Fed, CPI, empleo... se agregan ahi) contra el resto.
+#  - CANDADO DIARIO: ESTILO ZALO y Zeta en vivo parando el dia al llegar a +$2 o +$5, contra seguir.
+# Las senales nuevas (SPRING/UPTHRUST, NIVEL OBVIO vs NIVEL CUALQUIERA, ORB 30 NY, APERTURA: confirmada) salen arriba,
+# en SENALES DE VELAS, y pasan por el ANTI-SUERTE como todas.
+# ===================================================================================================================
+[Threading.Thread]::CurrentThread.CurrentCulture = $inv
+$vvT = @($vv)
+if ($vvT.Count) {
+    ""; "=== IDEAS DE LOS TIKTOKS (senales de velas, aguantar al cierre con comision) ==="
+    $lnT = { param($nom, $x) $x = @($x); if (-not $x.Count) { return }; "  {0,-34} n={1,4} | gana {2,3}% | aguantar {3,7} | fijo 75 {4,7}" -f $nom, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), ((($x | Measure-Object Agu -Average).Average).ToString('+0.0;-0.0', $inv) + 'c'), ((($x | Measure-Object F75 -Average).Average).ToString('+0.0;-0.0', $inv) + 'c') }
+    # tendencia de 1 h
+    $t1h = @{}
+    try {
+        $fU = [DateTimeOffset]::UtcNow; $raw = @()
+        foreach ($k in 0, 1) { $e1 = $fU.AddHours(-290 * $k); $rr1 = Invoke-RestMethod ("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&start={0}&end={1}" -f $e1.AddHours(-290).ToString('yyyy-MM-ddTHH:mm:ssZ', $inv), $e1.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)) -Headers $h -TimeoutSec 10; foreach ($x in $rr1) { $raw += , $x } }
+        $c1 = @($raw | Sort-Object { [long]$_[0] } -Unique)
+        $e9 = [double]$c1[0][4]; $e21 = $e9
+        foreach ($c in $c1) { $p = [double]$c[4]; $e9 = $p * 0.2 + $e9 * 0.8; $e21 = $p * (2 / 22) + $e21 * (1 - 2 / 22); $t1h[[long]$c[0] + 3600] = $(if ($p -gt $e9 -and $e9 -gt $e21) { 'Up' } elseif ($p -lt $e9 -and $e9 -lt $e21) { 'Down' } else { '' }) }
+    } catch { }
+    if ($t1h.Count) {
+        $tzT = [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')
+        $con1 = foreach ($e in $vvT) { $u = ([DateTimeOffset][TimeZoneInfo]::ConvertTimeToUtc($e.Hora, $tzT)).ToUnixTimeSeconds(); $hc = $u - ($u % 3600); $tr = $t1h[$hc]; $e | Add-Member -Force T1h $(if (-not $tr) { 'sin tendencia' } elseif ($tr -eq $e.Lado) { 'a favor' } else { 'en contra' }) -PassThru }
+        "Tendencia de 1 h (tres temporalidades):"
+        foreach ($g in ($con1 | Group-Object T1h | Sort-Object Name)) { & $lnT "1 h $($g.Name)" $g.Group }
+    }
+    "Killzones (hora de LA):"
+    $mm = { param($t) $t.Hour * 60 + $t.Minute }
+    & $lnT 'Londres 11 pm-2 am' @($vvT | Where-Object { $m = & $mm $_.Hora; $m -ge 1380 -or $m -lt 120 })
+    & $lnT 'NY 4-7 am' @($vvT | Where-Object { $m = & $mm $_.Hora; $m -ge 240 -and $m -lt 420 })
+    & $lnT 'superposicion 5-9 am' @($vvT | Where-Object { $m = & $mm $_.Hora; $m -ge 300 -and $m -lt 540 })
+    & $lnT 'silver bullet 7-8 am' @($vvT | Where-Object { $m = & $mm $_.Hora; $m -ge 420 -and $m -lt 480 })
+    & $lnT 'fuera de las killzones' @($vvT | Where-Object { $m = & $mm $_.Hora; -not ($m -ge 1380 -or $m -lt 120 -or ($m -ge 240 -and $m -lt 540)) })
+    # noticias
+    $fCtx = Join-Path (Split-Path $reg -Parent) 'contexto_btc.txt'
+    $ev = @(); if (Test-Path $fCtx) { foreach ($l in (Get-Content $fCtx -Encoding UTF8)) { if ($l -match '^\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*\|\s*(.+)$') { $ev += [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm', $inv) } } }
+    if ($ev.Count) {
+        $cerca = { param($t) foreach ($x in $ev) { if ([Math]::Abs(($t - $x).TotalMinutes) -le 30) { return $true } }; $false }
+        "Noticias ({0} eventos en contexto_btc.txt, +-30 min):" -f $ev.Count
+        & $lnT 'cerca de una noticia' @($vvT | Where-Object { & $cerca $_.Hora })
+        & $lnT 'lejos de noticias' @($vvT | Where-Object { -not (& $cerca $_.Hora) })
+    }
+}
+# candado diario
+$cand = @()
+if ($ez.Count) { $cand += , @('ESTILO ZALO', @($ez | Sort-Object Hora)) }
+if (Test-Path (Join-Path $reg 'zeta_cierres.csv')) { $cand += , @('Zeta en vivo', @(Import-Csv (Join-Path $reg 'zeta_cierres.csv') | ForEach-Object { [pscustomobject]@{ Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Usd = [double]::Parse($_.neto_usd, $inv) } } | Sort-Object Hora)) }
+foreach ($cd in $cand) {
+    $x = @($cd[1]); if (-not $x.Count) { continue }
+    $res2 = foreach ($meta in 0, 2, 5) {
+        $tot = 0.0; foreach ($g in ($x | Group-Object { $_.Hora.Date })) { $dia = 0.0; foreach ($y in $g.Group) { if ($meta -gt 0 -and $dia -ge $meta) { break }; $dia += $y.Usd }; $tot += $dia }
+        "{0} {1}" -f $(if ($meta) { "parar en +`$$meta" } else { 'seguir siempre' }), (& $pl $tot)
+    }
+    "Candado diario ({0}, {1} operaciones): {2}" -f $cd[0], $x.Count, ($res2 -join ' | ')
+}
