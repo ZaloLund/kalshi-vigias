@@ -704,6 +704,9 @@ function Bart-Revisar {
     }
     @()
 }
+# 9/12 noche (practica de Zalo): SOPORTE Y RESISTENCIA en sombra; ver tools\zeta_niveles.ps1
+. (Join-Path $PSScriptRoot 'zeta_niveles.ps1')
+$script:nivHecho = @{}; $fSN = Join-Path $reg 'sombra_nivel_salida.csv'
 function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     $lb = $script:libro
     # ventanas con y sin senal («si no hay good entry, no se juega»)
@@ -713,17 +716,19 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         if ($todas -or $e.Tk -ne $lb.Tk) {
             Anotar $fSV 'clave,ticker,senal,lado,detalle,ask_c,min_rest,justo_c,max_bid_c,f75_c,f75_s,contra_c,contra_s' @($e.Clave, $e.Tk, $e.S, $e.Lado, ($e.Det -replace ',', ';'), (F $e.P '0.0'), (F $e.Mr '0.0'), (F $e.J '0.0'), (F $e.Max '0.0'), $(if ($e.F75) { F $e.F75 '0.0' } else { '' }), $(if ($e.F75) { F $e.F75s '0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Ct '0.0' } else { '' }), $(if ($null -ne $e.Ct) { F $e.Cts '0' } else { '' }))
             if ($null -ne $e.Zr) { Anotar $fSZ 'clave,zona_c,zona_s' @($e.Clave, (F $e.Zr '0.0'), (F $e.Zrs '0')) }
+            if ($e.Meta -gt 0) { Anotar $fSN 'clave,meta,nivel_c,nivel_s' @($e.Clave, (F $e.Meta), $(if ($null -ne $e.Nv) { F $e.Nv '0.0' } else { '' }), $(if ($null -ne $e.Nv) { F $e.Nvs '0' } else { '' })) }
             $script:sv.Remove($e) | Out-Null; continue
         }
         $bid = if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }
         if ($bid -gt $e.Max) { $e.Max = $bid }
+        if ($e.Meta -gt 0 -and $null -eq $e.Nv -and $bid -gt 0 -and $(if ($e.Lado -eq 'Up') { $script:spot -ge $e.Meta } else { $script:spot -le $e.Meta })) { $e.Nv = $bid; $e.Nvs = ((Get-Date) - $e.T).TotalSeconds }   # SALIDA EN EL NIVEL
         if ($bid -ge 75 -and -not $e.F75) { $e.F75 = $bid; $e.F75s = ((Get-Date) - $e.T).TotalSeconds }
         if ($e.Zona -and $null -eq $e.Zr -and $bid -gt 0 -and $(if ($e.Lado -eq 'Up') { $script:spot -lt $e.Zona * (1 - 0.0005) } else { $script:spot -gt $e.Zona * (1 + 0.0005) })) { $e.Zr = $bid; $e.Zrs = ((Get-Date) - $e.T).TotalSeconds }
     }
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar) + @(Spring-Revisar) + @(Nivel-Revisar) + @(Orb-Revisar) + @(Confirmada-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar) + @(Spring-Revisar) + @(Nivel-Revisar) + @(Orb-Revisar) + @(Confirmada-Revisar) + @(Soporte-Revisar)
     $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
     $script:senVivo = @($sen)   # 8/12: Zeta en vivo compra RECHAZO MECHA e INDECISION
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior
@@ -741,15 +746,19 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
         $script:vvN++
         Write-Output "  [zeta] senal de vela (sombra): $($s.S) -> $($s.Lado) ($($s.Det))"
         # senal contraria: salida para lo que estaba del otro lado
+        if ($s.SinContra -and $script:nivHecho.ContainsKey("$($lb.Tk)|$($s.S)|$($s.Lado)")) { continue }   # 9/12: SOPORTE Y RESISTENCIA: una por ventana, senal y lado
+        if (-not $s.SinContra) {   # ... y no cierran a las demas (no cambia lo que ya se venia midiendo)
         foreach ($e in $script:sv) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and $null -eq $e.Ct) { $e.Ct = $(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }); $e.Cts = ((Get-Date) - $e.T).TotalSeconds } }
         foreach ($e in $script:ss) { if ($e.Tk -eq $lb.Tk -and $e.Lado -ne $s.Lado -and -not $script:ssVela.ContainsKey($e.Clave)) { $script:ssVela[$e.Clave] = @($(if ($e.Lado -eq 'Up') { $lb.UpBid } else { $lb.DnBid }), ((Get-Date) - $e.T).TotalSeconds) } }
+        }
         $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
         $aMin = if ($s.Min) { $s.Min } else { 20 }; $aMax = if ($s.Max) { $s.Max } else { 60 }   # 7/12 7:04 pm: velas estilo JAK no compran arriba de 60c (antes 80)
         # 7/12 7:40 pm (caso de JAR 7:21): el dip del rocket se mide contra el valor justo, no con 40-60c fijos
         if ($s.ConJusto -and $justoUp -ge 0 -and $(if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp }) -lt $ask) { continue }
         if ($segR -lt 180 -or $ask -lt $aMin -or $ask -gt $aMax) { continue }
+        if ($s.SinContra) { $script:nivHecho["$($lb.Tk)|$($s.S)|$($s.Lado)"] = 1 }
         $script:sv.Add([pscustomobject]@{ Clave = "$(Ahora)|$($lb.Tk)|$($s.S)|$($s.Lado)"; Tk = $lb.Tk; S = $s.S; Lado = $s.Lado; Det = $s.Det; P = $ask; Mr = $segR / 60
-            J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0; Zona = $s.Zona; Zr = $null; Zrs = 0.0 })
+            J = $(if ($justoUp -ge 0) { if ($s.Lado -eq 'Up') { $justoUp } else { 100 - $justoUp } } else { -1 }); T = Get-Date; Max = 0.0; F75 = 0.0; F75s = 0.0; Ct = $null; Cts = 0.0; Zona = $s.Zona; Zr = $null; Zrs = 0.0; Meta = (Nivel-Siguiente $s.Lado $script:spot); Nv = $null; Nvs = 0.0 })
     }
 }
 $script:ssVela = @{}
