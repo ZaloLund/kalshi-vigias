@@ -43,7 +43,7 @@ $pZ = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy',
 # Copia de ZaloLund/kaiser (tools/kaiser_btc_analista.ps1 y contexto_btc.txt con la Fed); la mantiene el chat de Kaiser.
 $pK = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\kaiser_btc_analista.ps1', '-MaxMinutos', "$Minutos", '-Salida', 'registros\sugerencia_btc.csv', '-Contexto', 'contexto_btc.txt') -NoNewWindow -PassThru -RedirectStandardOutput "kaiser_analista.out" -RedirectStandardError "kaiser_analista.err"
 # VELAS AL SEGUNDO (9/12, pedido de Zalo): WebSocket de Coinbase + indice proxy (Coinbase, Kraken, Bitstamp). Zeta lee sus archivos.
-$pW = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'toolstc_segundo.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "btc_segundo.out" -RedirectStandardError "btc_segundo.err"
+$pW = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\btc_segundo.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "btc_segundo.out" -RedirectStandardError "btc_segundo.err"
 Write-Output "Vigias prendidos a las $(Get-Date -Format 'HH:mm') (hora de Los Angeles), por $Minutos min."
 
 $fin = (Get-Date).AddMinutes($Minutos + 2)
