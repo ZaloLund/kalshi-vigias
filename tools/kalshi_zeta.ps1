@@ -155,6 +155,10 @@ if (Test-Path $fV) {
             foreach ($q in @('aguantar', 'Agu'), @('vender a 75c', 'L75'), @('entrada + 20c', 'L20')) { "  {0,-14} {1}" -f $q[0], (& $Fl $lz $q[1]) }
             "  Por dia (aguantar | vender a entrada + 20c):"
             foreach ($d in ($lz | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}  |  {2}" -f $d.Name, (& $Fl @($d.Group) 'Agu'), (& $Fl @($d.Group) 'L20') }
+            # 11/12 (Zalo la sigue aparte): en 60 dias dio 81% contra 75% necesario, +3.9c, n=31, elegida despues de mirar (no paso el anti-suerte)
+            $rm = @($lz | Where-Object S -eq 'LINEAS ZALO: RUPTURA en maximo')
+            "  RUPTURA en el maximo, vender a +20c (60 dias: n=31, acierta 81%, hacia falta 75%, +3.9c):"
+            if ($rm.Count) { "    total       {0}" -f (& $Fl $rm 'L20'); foreach ($d in ($rm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $d.Name, (& $Fl @($d.Group) 'L20') } } else { "    todavia ninguna en sombra" }
         }
         # SUBIDON EN EL PISO (practica de Zalo 10:30): salidas de la idea (vender a 70, 75 o 90, aguantar, o cuando se rompe el piso)
         $x = @($vv | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' })
