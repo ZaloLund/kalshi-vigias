@@ -98,6 +98,20 @@ function Soporte-Revisar {
             if ($pasa -gt 0 -and $pasa -lt 15 -and $sg * ($closes[$pp - 1] - $niv) -le 0 -and $sg * ($cie - $niv) -le 0) { $sale += [pscustomobject]@{ S = 'TRAMPA SIGUIENTE'; Lado = $(if ($sg -eq 1) { 'Down' } else { 'Up' }); Zona = $(if ($sg -eq 1) { [Math]::Max($highs[$pp], $highs[$ib]) } else { [Math]::Min($lows[$pp], $lows[$ib]) }); Det = "cerro afuera de {0} por {1} y la siguiente adentro" -f [Math]::Round($niv), [Math]::Round($pasa) }; break }
         }
     }
+    # 6) LINEAS ZALO (11/12, la estrategia que practica Zalo; misma regla que tools\estudio_lineas.ps1): lineas maximo, minimo y medio
+    #    de los 60 min anteriores a la vela que cruza (rango de 4+ velas normales). Una vela CIERRA pasando una linea; si la siguiente
+    #    vuelve adentro es TRAMPA (al reves), si se sostiene es RUPTURA (a favor). El reporte cuenta solo la 1.a por ventana con 5-13 min.
+    $pz = $ib - 1; $zh = ($highs[($pz - 60)..($pz - 1)] | Measure-Object -Maximum).Maximum; $zl = ($lows[($pz - 60)..($pz - 1)] | Measure-Object -Minimum).Minimum
+    $zr = [double[]]@(for ($j = $pz - 60; $j -lt $pz; $j++) { $highs[$j] - $lows[$j] }); [array]::Sort($zr)
+    if ($zh - $zl -ge 4 * $zr[30]) {
+        foreach ($zn in @(@('maximo', $zh), @('minimo', $zl), @('medio', (($zh + $zl) / 2)))) {
+            $L = [double]$zn[1]; $sg = if ($closes[$pz - 1] -le $L -and $closes[$pz] -gt $L) { 1 } elseif ($closes[$pz - 1] -ge $L -and $closes[$pz] -lt $L) { -1 } else { 0 }
+            if ($sg -eq 0) { continue }
+            $sigue = $sg * ($cie - $L) -gt 0; $sl = if ($sigue) { $sg } else { -$sg }
+            $sale += [pscustomobject]@{ S = "LINEAS ZALO: $(if ($sigue) { 'RUPTURA' } else { 'TRAMPA' }) en $($zn[0])"; Lado = $(if ($sl -eq 1) { 'Up' } else { 'Down' }); Zona = $L; Det = "cerro pasando la linea $($zn[0]) {0} y la siguiente {1} (rango {2}x; volumen {3}x)" -f [Math]::Round($L), $(if ($sigue) { 'se sostuvo' } else { 'volvio adentro' }), (($zh - $zl) / $zr[30]).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture), $(if ($volM -gt 0) { ($vols[$pz] / (($vols[($pz - 20)..($pz - 1)] | Measure-Object -Average).Average)).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture) } else { '0' }) }
+            break
+        }
+    }
     foreach ($x in $sale) { $x | Add-Member SinContra $true }
     $sale
 }
