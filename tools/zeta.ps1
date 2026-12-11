@@ -2,7 +2,7 @@
 # Nunca manda una orden real ni toca una cuenta: solo lee datos publicos (libro de Kalshi y spot de Coinbase) y anota.
 #
 # Cada ~1 s lee el LIBRO REAL de Kalshi (/orderbook: ask para comprar, bid para vender; nunca /markets) y el spot de BTC.
-# Si el libro tiene mas de 5 s, no opera. Banca de mentira de $50 (recargas 7/12 y 8/12), 1/8 de la banca por compra.
+# Si el libro tiene mas de 5 s, no opera. Banca de mentira de $50 (recargas 7/12 y 8/12), 1/16 de la banca por compra (10/12; antes 1/8).
 #
 # CAMBIO 8/12 (OK de Zalo via Z cerebro: «tu dale lo que tengas que hacer»; en 107 operaciones $50 -> $7, ADELANTO perdia en
 # todas sus variantes y aguantar ADELANTO al cierre costo -$38.77). Desde el 8/12 en VIVO solo opera, en el minuto 2-10 de la
@@ -272,7 +272,9 @@ function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, 
     $niveles = if ($lado -eq 'Up') { $lb.DnBids } else { $lb.UpBids }
     if (-not $niveles.Count) { return }
     # 8/12: tamano fijo light (1/8) para todo, para que una mala no vacie la banca. $fuerte queda solo en el nombre de la regla.
-    $best = 100 - $niveles[0].P; $plata = $script:banca / 8; $n = 0; $costo = 0.0
+    # 10/12 (decision de Zalo): RECHAZO MECHA e INDECISION, las dos que compran en vivo, a 1/16 de la banca.
+    $parte = if ($regla -in 'RECHAZO MECHA', 'INDECISION') { 16 } else { 8 }
+    $best = 100 - $niveles[0].P; $plata = $script:banca / $parte; $n = 0; $costo = 0.0
     foreach ($l in $niveles) {
         $pr = 100 - $l.P; if ($pr -gt $best + 1) { break }
         $q = [Math]::Min([Math]::Floor($l.Q), [Math]::Floor(($plata - $costo - (ComOrden ($n + 1) $pr)) / ($pr / 100)))
