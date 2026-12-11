@@ -837,6 +837,7 @@ function Favorito-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
 #             de salto, entra en el acto). Hasta 4 entradas por ventana. Sin salida -> aguanta al cierre.
 # Registro: registros/estilo_zalo.csv (una fila por compra, con la salida y el motivo; el reporte cobra comisiones).
 $EZ_VIVO = $false   # 9/12: ESTILO ZALO solo en sombra (ver ENTRADA)
+$VELAS_VIVO = $false   # 11/12 (decision de Zalo): RECHAZO MECHA e INDECISION dejan de comprar; siguen medidas en sombra (sombra_velas.csv). Para volver: $true.
 # 9/12 (cerebro: CPI 10/12 y demas): FILTRO DE NOTICIAS en vivo. Lee contexto_btc.txt (raiz del repo, lo mantiene Kaiser; hora de LA)
 # cada 10 min; de 30 min antes a 30 min despues de cada evento Zeta no entra en vivo (la sombra sigue midiendo).
 $script:notT = [datetime]::MinValue; $script:notEv = @(); $fCtxZ = Join-Path (Split-Path $reg -Parent) 'contexto_btc.txt'
@@ -1009,7 +1010,7 @@ while ((Get-Date) -lt $fin) {
                 $script:fairLado = if ($ezCompra.Lado -eq 'Up') { $fUp } else { 100 - $fUp }
                 Comprar "ESTILO ZALO $($ezCompra.Tipo)" $ezCompra.Lado ("estilo Zalo: {0} a {1}c, entrada {2} de la ventana" -f $ezCompra.Tipo, (F $ezCompra.P '0'), $ezCompra.N) 0 $false $false
             }
-            if (-not $script:pos -and $segR -ge 180) {
+            if ($VELAS_VIVO -and -not $script:pos -and $segR -ge 180) {
                 foreach ($s in @($script:senVivo | Where-Object { $_.S -in 'RECHAZO MECHA', 'INDECISION' })) {
                     $ask = if ($s.Lado -eq 'Up') { $lb.UpAsk } else { $lb.DnAsk }
                     if ($ask -ge 20 -and $ask -le 60) { $script:fairLado = if ($s.Lado -eq 'Up') { $fUp } else { 100 - $fUp }; Comprar $s.S $s.Lado $s.Det 0 $false $false; break }
