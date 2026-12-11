@@ -128,7 +128,7 @@ if (Test-Path $fV) {
         $tr = $($tq = 15 - (& $D $_.min_rest); if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' })
         $mxb = & $D $_.max_bid_c; $fx = { param($t) if ($mxb -ge $t) { $t - $P - $comE - (& $Cc $t) } else { $agu } }
         $zr = if ($sz.ContainsKey($_.clave)) { $b = $sz[$_.clave]; $b - $P - $comE - $(if ($b -gt 0) { & $Cc $b } else { 0 }) } else { $agu }
-        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Mr = (& $D $_.min_rest); HayT = $sti.ContainsKey($_.clave); Lejos = [bool]$sti[$_.clave]; HayN = $snv.ContainsKey($_.clave); Niv = $(if ($snv[$_.clave]) { $bn = & $D $snv[$_.clave]; $bn - $P - $comE - $(if ($bn -gt 0) { & $Cc $bn } else { 0 }) } else { $agu }); LlegoN = [bool]$snv[$_.clave]; Tk = $_.ticker; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
+        [pscustomobject]@{ S = $_.senal; Lado = $_.lado; P = $P; Det = $_.detalle; Mr = (& $D $_.min_rest); HayT = $sti.ContainsKey($_.clave); Lejos = [bool]$sti[$_.clave]; HayN = $snv.ContainsKey($_.clave); Niv = $(if ($snv[$_.clave]) { $bn = & $D $snv[$_.clave]; $bn - $P - $comE - $(if ($bn -gt 0) { & $Cc $bn } else { 0 }) } else { $agu }); LlegoN = [bool]$snv[$_.clave]; Tk = $_.ticker; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Mx = $mxb; F70 = (& $fx 70); F90 = (& $fx 90); Zr = $zr; Tramo = $tr; Gana = ($fin -eq 100); Llego75 = [bool]$_.f75_c; Agu = $agu; F75 = $f75; Con = $con }
     })
     if ($vv.Count) {
         ""; "=== SENALES DE VELAS EN SOMBRA (Zalo): {0} entradas al libro real (c por contrato, con comisiones) ===" -f $vv.Count
@@ -159,6 +159,10 @@ if (Test-Path $fV) {
             $rm = @($lz | Where-Object S -eq 'LINEAS ZALO: RUPTURA en maximo')
             "  RUPTURA en el maximo, vender a +20c (60 dias: n=31, acierta 81%, hacia falta 75%, +3.9c):"
             if ($rm.Count) { "    total       {0}" -f (& $Fl $rm 'L20'); foreach ($d in ($rm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $d.Name, (& $Fl @($d.Group) 'L20') } } else { "    todavia ninguna en sombra" }
+            # 11/12: la mejor del MAPA DE VARIANTES (tools\estudio_mapa.ps1): 1.er mes +8.9c (n=44), 2.o mes +7.3c (n=60), bootstrap 0.91: no paso, se vigila
+            $vm = @($vv | Where-Object { $_.S -eq 'LINEAS ZALO: RUPTURA en medio' -and $_.P -ge 40 -and $_.P -lt 60 -and $_.Mr -ge 9 -and $_.Mr -le 13 -and $_.Det -match 'rango ([\d.]+)x; volumen ([\d.]+)x' -and [double]::Parse($Matches[1], $inv) -ge 6 -and [double]::Parse($Matches[1], $inv) -lt 10 -and [double]::Parse($Matches[2], $inv) -lt 1 } | Sort-Object Hora | Group-Object Tk | ForEach-Object { $_.Group[0] })
+            "  A VIGILAR: RUPTURA en la linea del medio, 40-60c, faltan 9-13 min, rango 6-10, volumen bajo, aguantar (60 dias: 1.er mes +8.9c, 2.o +7.3c; no paso el anti-suerte):"
+            if ($vm.Count) { "    total       {0}" -f (& $Fl $vm 'Agu'); foreach ($d in ($vm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $d.Name, (& $Fl @($d.Group) 'Agu') } } else { "    todavia ninguna en sombra" }
         }
         # SUBIDON EN EL PISO (practica de Zalo 10:30): salidas de la idea (vender a 70, 75 o 90, aguantar, o cuando se rompe el piso)
         $x = @($vv | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' })

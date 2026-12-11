@@ -108,7 +108,7 @@ function Soporte-Revisar {
             $L = [double]$zn[1]; $sg = if ($closes[$pz - 1] -le $L -and $closes[$pz] -gt $L) { 1 } elseif ($closes[$pz - 1] -ge $L -and $closes[$pz] -lt $L) { -1 } else { 0 }
             if ($sg -eq 0) { continue }
             $sigue = $sg * ($cie - $L) -gt 0; $sl = if ($sigue) { $sg } else { -$sg }
-            $sale += [pscustomobject]@{ S = "LINEAS ZALO: $(if ($sigue) { 'RUPTURA' } else { 'TRAMPA' }) en $($zn[0])"; Lado = $(if ($sl -eq 1) { 'Up' } else { 'Down' }); Zona = $L; Det = "cerro pasando la linea $($zn[0]) {0} y la siguiente {1}" -f [Math]::Round($L), $(if ($sigue) { 'se sostuvo' } else { 'volvio adentro' }) }
+            $sale += [pscustomobject]@{ S = "LINEAS ZALO: $(if ($sigue) { 'RUPTURA' } else { 'TRAMPA' }) en $($zn[0])"; Lado = $(if ($sl -eq 1) { 'Up' } else { 'Down' }); Zona = $L; Det = "cerro pasando la linea $($zn[0]) {0} y la siguiente {1} (rango {2}x; volumen {3}x)" -f [Math]::Round($L), $(if ($sigue) { 'se sostuvo' } else { 'volvio adentro' }), (($zh - $zl) / $zr[30]).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture), $(if ($volM -gt 0) { ($vols[$pz] / (($vols[($pz - 20)..($pz - 1)] | Measure-Object -Average).Average)).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture) } else { '0' }) }
             break
         }
     }
