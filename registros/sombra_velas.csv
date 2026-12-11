@@ -860,3 +860,12 @@
 2026-12-10 22:25:15|KXBTC15M-26DEC110130-30|ADELANTO (sombra)|Up,KXBTC15M-26DEC110130-30,ADELANTO (sombra),Up,valor justo 72c vs ask 63c,63.0,4.7,71.9,99.9,76.0,116,99.8,226
 2026-12-10 22:30:14|KXBTC15M-26DEC110145-45|INDECISION|Down,KXBTC15M-26DEC110145-45,INDECISION,Down,la siguiente cerro abajo del rango,56.0,14.8,55.5,60.0,,,22.0,227
 2026-12-10 22:30:14|KXBTC15M-26DEC110145-45|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC110145-45,UPTHRUST (Wyckoff),Down,rompio el techo 46626 del rango hasta 46643 y volvio a cerrar adentro en 2 vela(s),56.0,14.8,55.5,60.0,,,22.0,227
+2026-12-10 22:46:01|KXBTC15M-26DEC110200-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC110200-00,UPTHRUST (Wyckoff),Down,rompio el techo 46871 del rango hasta 46887 y volvio a cerrar adentro en 2 vela(s),46.0,14.0,47.0,99.9,80.0,751,27.0,360
+2026-12-10 22:47:02|KXBTC15M-26DEC110200-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC110200-00,UPTHRUST (Wyckoff),Down,rompio el techo 46871 del rango hasta 46887 y volvio a cerrar adentro en 3 vela(s),51.0,13.0,50.1,99.9,80.0,691,27.0,299
+2026-12-10 22:49:01|KXBTC15M-26DEC110200-00|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC110200-00,RETEST (1 h no a favor),Up,volvio al nivel roto 46800 y cerro rechazado,48.0,11.0,48.3,73.0,,,58.0,240
+2026-12-10 22:50:01|KXBTC15M-26DEC110200-00|TRAMPA (otra)|Up,KXBTC15M-26DEC110200-00,TRAMPA (otra),Up,rompio 46858 por $4 con volumen 0.27x y volvio adentro,60.0,10.0,58.7,73.0,,,58.0,179
+2026-12-10 22:52:01|KXBTC15M-26DEC110200-00|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC110200-00,APERTURA: rompe con volumen,Up,cerro 46889 arriba del rango de apertura 46821-46882; volumen 1.38x el promedio,73.0,8.0,66.2,72.0,,,58.0,59
+2026-12-10 22:53:00|KXBTC15M-26DEC110200-00|RECHAZO MECHA|Down,KXBTC15M-26DEC110200-00,RECHAZO MECHA,Down,mecha arriba en 46915; siguiente roja,42.0,7.0,38.5,99.9,80.0,332,,
+2026-12-10 22:53:00|KXBTC15M-26DEC110200-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC110200-00,UPTHRUST (Wyckoff),Down,rompio el techo 46903 del rango hasta 46915 y volvio a cerrar adentro en 2 vela(s),42.0,7.0,38.5,99.9,80.0,332,,
+2026-12-10 22:54:01|KXBTC15M-26DEC110200-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC110200-00,UPTHRUST (Wyckoff),Down,rompio el techo 46903 del rango hasta 46915 y volvio a cerrar adentro en 3 vela(s),51.0,6.0,54.3,99.9,80.0,272,,
+2026-12-10 22:54:01|KXBTC15M-26DEC110200-00|NIVEL OBVIO: apertura del dia|Down,KXBTC15M-26DEC110200-00,NIVEL OBVIO: apertura del dia,Down,toco 46883 desde abajo y cerro rebotando en 46841,51.0,6.0,54.3,99.9,80.0,272,,
