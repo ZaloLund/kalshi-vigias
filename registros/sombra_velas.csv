@@ -2089,3 +2089,9 @@
 2026-12-12 21:49:49|KXBTC15M-26DEC130100-00|ADELANTO (sombra)|Down,KXBTC15M-26DEC130100-00,ADELANTO (sombra),Down,valor justo 46c vs ask 34c; fuerte,34.0,10.2,46.0,99.9,76.0,420,,
 2026-12-12 21:51:00|KXBTC15M-26DEC130100-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC130100-00,UPTHRUST (Wyckoff),Down,rompio el techo 48498 del rango hasta 48521 y volvio a cerrar adentro en 2 vela(s),58.0,9.0,56.8,99.9,76.0,349,,
 2026-12-12 21:55:01|KXBTC15M-26DEC130100-00|REVERSION DE PICO|Down,KXBTC15M-26DEC130100-00,REVERSION DE PICO,Down,pico de +0.17% en 1 min sin confirmar en 5 min,59.0,5.0,57.3,99.9,76.0,109,,
+2026-12-12 22:04:01|KXBTC15M-26DEC130115-15|APERTURA: rompe sin volumen|Up,KXBTC15M-26DEC130115-15,APERTURA: rompe sin volumen,Up,cerro 48413 abajo del rango de apertura 48415-48457; volumen 0.40x el promedio,54.0,11.0,51.0,99.9,85.0,364,48.0,59
+2026-12-12 22:05:00|KXBTC15M-26DEC130115-15|APERTURA: confirmada|Down,KXBTC15M-26DEC130115-15,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 48406; mas alla de 48413,52.0,10.0,51.6,69.0,,,39.0,241
+2026-12-12 22:05:00|KXBTC15M-26DEC130115-15|LINEAS ZALO: RUPTURA en medio|Down,KXBTC15M-26DEC130115-15,LINEAS ZALO: RUPTURA en medio,Down,cerro pasando la linea medio 48417 y la siguiente se sostuvo (rango 5.6x; volumen 0.40x),52.0,10.0,51.6,69.0,,,39.0,241
+2026-12-12 22:05:55|KXBTC15M-26DEC130115-15|ADELANTO (sombra)|Down,KXBTC15M-26DEC130115-15,ADELANTO (sombra),Down,valor justo 48c vs ask 38c,38.0,9.1,47.7,69.0,,,39.0,186
+2026-12-12 22:07:01|KXBTC15M-26DEC130115-15|LINEAS ZALO: TRAMPA en medio|Down,KXBTC15M-26DEC130115-15,LINEAS ZALO: TRAMPA en medio,Down,cerro pasando la linea medio 48417 y la siguiente volvio adentro (rango 5.6x; volumen 2.62x),59.0,8.0,60.9,69.0,,,39.0,120
+2026-12-12 22:08:15|KXBTC15M-26DEC130115-15|ADELANTO (sombra)|Up,KXBTC15M-26DEC130115-15,ADELANTO (sombra),Up,valor justo 69c vs ask 59c,59.0,6.7,68.6,99.9,85.0,110,82.0,226
