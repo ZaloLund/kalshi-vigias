@@ -2727,3 +2727,10 @@
 2026-12-14 00:19:00|KXBTC15M-26DEC140330-30|APERTURA: rompe sin volumen|Up,KXBTC15M-26DEC140330-30,APERTURA: rompe sin volumen,Up,cerro 47227 abajo del rango de apertura 47271-47311; volumen 0.38x el promedio,23.0,11.0,23.9,43.0,,,31.0,60
 2026-12-14 00:20:01|KXBTC15M-26DEC140330-30|COMPRESION|Down,KXBTC15M-26DEC140330-30,COMPRESION,Down,4 velas abajo del objetivo 47297 con piso 47223 tocado 2 veces,69.0,10.0,66.6,99.9,78.0,30,68.0,0
 2026-12-14 00:20:01|KXBTC15M-26DEC140330-30|SPRING (Wyckoff)|Up,KXBTC15M-26DEC140330-30,SPRING (Wyckoff),Up,rompio el piso 47259 del rango hasta 47223 y volvio a cerrar adentro en 2 vela(s),32.0,10.0,33.4,31.0,,,16.0,179
+2026-12-14 00:32:01|KXBTC15M-26DEC140345-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC140345-45,SPRING (Wyckoff),Up,rompio el piso 47026 del rango hasta 47005 y volvio a cerrar adentro en 2 vela(s),52.0,13.0,49.5,63.0,,,33.0,179
+2026-12-14 00:32:01|KXBTC15M-26DEC140345-45|NIVEL OBVIO: redondo $500|Up,KXBTC15M-26DEC140345-45,NIVEL OBVIO: redondo $500,Up,toco 47000 desde arriba y cerro rebotando en 47071,52.0,13.0,49.5,63.0,,,33.0,179
+2026-12-14 00:32:23|KXBTC15M-26DEC140345-45|ADELANTO (sombra)|Down,KXBTC15M-26DEC140345-45,ADELANTO (sombra),Down,valor justo 54c vs ask 46c,46.0,12.6,54.5,99.9,79.0,174,44.0,38
+2026-12-14 00:33:02|KXBTC15M-26DEC140345-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC140345-45,SPRING (Wyckoff),Up,rompio el piso 47026 del rango hasta 47005 y volvio a cerrar adentro en 2 vela(s),56.0,12.0,57.0,63.0,,,33.0,119
+2026-12-14 00:34:23|KXBTC15M-26DEC140345-45|ADELANTO (sombra)|Up,KXBTC15M-26DEC140345-45,ADELANTO (sombra),Up,valor justo 57c vs ask 48c,48.0,10.6,56.7,45.0,,,33.0,37
+2026-12-14 00:35:00|KXBTC15M-26DEC140345-45|NIVEL CUALQUIERA (control)|Up,KXBTC15M-26DEC140345-45,NIVEL CUALQUIERA (control),Up,toco 47000 desde arriba y cerro rebotando en 47020,34.0,10.0,31.0,34.0,,,18.0,60
+2026-12-14 00:36:01|KXBTC15M-26DEC140345-45|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC140345-45,APERTURA: rompe con volumen,Down,cerro 46967 abajo del rango de apertura 47005-47111; volumen 3.87x el promedio,82.0,9.0,84.2,99.9,81.0,1,96.8,121
