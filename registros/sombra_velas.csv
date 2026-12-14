@@ -2596,3 +2596,9 @@
 2026-12-13 19:04:00|KXBTC15M-26DEC132215-15|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC132215-15,APERTURA: rompe con volumen,Down,cerro 47556 abajo del rango de apertura 47560-47658; volumen 1.13x el promedio,79.0,11.0,77.8,99.9,80.0,1,83.0,60
 2026-12-13 19:05:01|KXBTC15M-26DEC132215-15|COMPRESION + RUPTURA|Down,KXBTC15M-26DEC132215-15,COMPRESION + RUPTURA,Down,cerro 47534 rompiendo el piso 47551 (objetivo 47650),84.0,10.0,84.4,99.9,84.0,1,83.0,0
 2026-12-13 19:05:01|KXBTC15M-26DEC132215-15|APERTURA: confirmada|Down,KXBTC15M-26DEC132215-15,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 47534; mas alla de 47556,84.0,10.0,84.4,99.9,84.0,1,91.6,120
+2026-12-13 19:16:00|KXBTC15M-26DEC132230-30|TRAMPA (ruptura contra 1 h)|Down,KXBTC15M-26DEC132230-30,TRAMPA (ruptura contra 1 h),Down,rompio 47545 por $2 con volumen 0.43x y volvio adentro,46.0,14.0,45.2,99.9,76.0,248,58.0,180
+2026-12-13 19:17:01|KXBTC15M-26DEC132230-30|NIVEL OBVIO: apertura del dia|Down,KXBTC15M-26DEC132230-30,NIVEL OBVIO: apertura del dia,Down,toco 47568 desde abajo y cerro rebotando en 47520,49.0,13.0,49.2,99.9,76.0,187,58.0,120
+2026-12-13 19:17:01|KXBTC15M-26DEC132230-30|RETEST (1 h a favor)|Down,KXBTC15M-26DEC132230-30,RETEST (1 h a favor),Down,volvio al nivel roto 47600 y cerro rechazado,49.0,13.0,49.2,99.9,76.0,187,58.0,120
+2026-12-13 19:19:00|KXBTC15M-26DEC132230-30|VOLUMEN CANSADO|Up,KXBTC15M-26DEC132230-30,VOLUMEN CANSADO,Up,3 rojas con volumen bajando,42.0,11.0,41.8,42.0,,,28.0,61
+2026-12-13 19:20:01|KXBTC15M-26DEC132230-30|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC132230-30,APERTURA: rompe con volumen,Down,cerro 47471 abajo del rango de apertura 47490-47573; volumen 0.87x el promedio,72.0,10.0,68.7,99.9,76.0,7,92.5,181
+2026-12-13 19:21:01|KXBTC15M-26DEC132230-30|APERTURA: confirmada|Down,KXBTC15M-26DEC132230-30,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 47432; mas alla de 47471,84.0,9.0,81.6,99.9,83.0,1,92.5,121
