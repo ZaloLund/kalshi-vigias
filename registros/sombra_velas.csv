@@ -3520,3 +3520,10 @@
 2026-12-15 11:06:00|KXBTC15M-26DEC151415-15|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC151415-15,UPTHRUST (Wyckoff),Down,rompio el techo 45375 del rango hasta 45409 y volvio a cerrar adentro en 3 vela(s),31.0,9.0,27.4,44.0,,,0.8,361
 2026-12-15 11:06:00|KXBTC15M-26DEC151415-15|TRAMPA (otra)|Down,KXBTC15M-26DEC151415-15,TRAMPA (otra),Down,rompio 45361 por $5 con volumen 0.45x y volvio adentro,31.0,9.0,27.4,44.0,,,0.8,361
 2026-12-15 11:06:15|KXBTC15M-26DEC151415-15|ADELANTO (sombra)|Up,KXBTC15M-26DEC151415-15,ADELANTO (sombra),Up,valor justo 72c vs ask 63c,63.0,8.7,71.7,99.9,76.0,66,99.2,285
+2026-12-15 11:15:39|KXBTC15M-26DEC151430-30|RETEST (1 h no a favor)|Down,KXBTC15M-26DEC151430-30,RETEST (1 h no a favor),Down,volvio al nivel roto 45500 y cerro rechazado,59.0,14.3,58.5,61.0,,,35.0,202
+2026-12-15 11:16:01|KXBTC15M-26DEC151430-30|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC151430-30,RETEST (1 h no a favor),Up,volvio al nivel roto 45400 y cerro rechazado,43.0,14.0,42.5,99.9,75.0,246,71.0,299
+2026-12-15 11:16:01|KXBTC15M-26DEC151430-30|LINEAS ZALO: RUPTURA en medio|Down,KXBTC15M-26DEC151430-30,LINEAS ZALO: RUPTURA en medio,Down,cerro pasando la linea medio 45440 y la siguiente se sostuvo (rango 8.3x; volumen 0.50x),58.0,14.0,57.5,61.0,,,35.0,179
+2026-12-15 11:19:01|KXBTC15M-26DEC151430-30|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC151430-30,APERTURA: rompe con volumen,Up,cerro 45503 arriba del rango de apertura 45395-45461; volumen 1.16x el promedio,65.0,11.0,63.9,99.9,75.0,66,71.0,120
+2026-12-15 11:20:00|KXBTC15M-26DEC151430-30|APERTURA: confirmada|Up,KXBTC15M-26DEC151430-30,APERTURA: confirmada,Up,la vela siguiente a la ruptura cerro en 45523; mas alla de 45503,72.0,10.0,70.4,99.9,75.0,7,71.0,60
+2026-12-15 11:21:01|KXBTC15M-26DEC151430-30|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC151430-30,UPTHRUST (Wyckoff),Down,rompio el techo 45541 del rango hasta 45562 y volvio a cerrar adentro en 2 vela(s),29.0,9.0,29.8,28.0,,,28.0,0
+2026-12-15 11:22:00|KXBTC15M-26DEC151430-30|COMPRESION|Up,KXBTC15M-26DEC151430-30,COMPRESION,Up,4 velas arriba del objetivo 45440 con techo 45562 tocado 2 veces,80.0,8.0,78.1,99.9,78.0,1,96.4,121
