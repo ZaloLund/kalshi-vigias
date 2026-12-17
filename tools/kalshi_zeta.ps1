@@ -36,15 +36,32 @@ $mrC = @{}; $fO0 = Join-Path $reg 'zeta_operaciones.csv'   # minutos que faltaba
 $zm = @{}; $fZM0 = Join-Path $reg 'zeta_salida_mecha.csv'; if (Test-Path $fZM0) { foreach ($o in (Import-Csv $fZM0)) { $zm[$o.clave] = & $D $o.mecha_c } }   # 7/12: salida por intentos fallidos
 $zp = @{}; $fZP0 = Join-Path $reg 'zeta_salida_parejo.csv'; if (Test-Path $fZP0) { foreach ($o in (Import-Csv $fZP0)) { $zp[$o.clave] = & $D $o.parejo_c } }   # 7/12: parejo al final (JAR 9:15), vender en vez de aguantar
 if (Test-Path $fO0) { foreach ($o in (Import-Csv $fO0 | Where-Object accion -eq 'compra')) { $mrC["$($o.hora)|$($o.ticker)"] = & $D $o.min_rest } }
-if (Test-Path $fC) {
-    $rows = @(Import-Csv $fC | Where-Object { [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
+# 16/12: ventas que estan en zeta_operaciones.csv (y en la banca) pero no en zeta_cierres.csv. La fila del cierre se escribe recien al
+# terminar la ventana; si la corrida de la nube se cancela antes de guardarla, se pierde (9/12 11:29:40, 20 s antes del cierre). Se rearman
+# de operaciones SIN tocar los registros. No se sabe si el bid llego despues a 70/75/80: no entran en las salidas en sombra.
+$cierres = @(); if (Test-Path $fC) { $cierres = @(Import-Csv $fC) }; $recup = @()
+if ((Test-Path $fO0) -and $cierres.Count) {
+    $kC = @{}; foreach ($c0 in $cierres) { $k = "$($c0.ticker)|$($c0.regla)|$($c0.lado)|$($c0.contratos)|$(& $D $c0.entrada_c)"; $kC[$k] = 1 + $kC[$k] }
+    $ent = @{}
+    foreach ($o in (Import-Csv $fO0)) {
+        $k0 = "$($o.ticker)|$($o.regla)|$($o.lado)"; if ($o.accion -eq 'compra') { $ent[$k0] = $o; continue }
+        $e0 = $ent[$k0]; if (-not $e0 -or $o.accion -notin 'venta', 'cierre') { continue }
+        $k = "$k0|$($o.contratos)|$(& $D $e0.precio_c)"; if ($kC[$k] -gt 0) { $kC[$k]--; continue }
+        $ne = [int]$o.contratos * ((& $D $o.precio_c) - (& $D $e0.precio_c)) / 100 - (& $D $e0.comision_usd) - (& $D $o.comision_usd)
+        $recup += [pscustomobject]@{ clave = "$($e0.hora)|$($o.ticker)|$($o.regla)|$($o.lado)"; ticker = $o.ticker; regla = $o.regla; lado = $o.lado; entrada_c = $e0.precio_c; contratos = $o.contratos; comision_entrada_usd = $e0.comision_usd; salida_c = $o.precio_c
+            neto_usd = $ne.ToString('0.00', $inv); banca_usd = $o.banca_usd; motivo_salida = $o.motivo; b70_c = ''; b75_c = ''; b80_c = ''; hora_cierre = $o.hora; recup = '1' }
+    }
+    $cierres = @(@($cierres) + @($recup) | Sort-Object clave)
+}
+if ($cierres.Count) {
+    $rows = @($cierres | Where-Object { [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv) -ge $desde } | ForEach-Object {
         $n = [int]$_.contratos; $P = & $D $_.entrada_c; $comE = & $D $_.comision_entrada_usd
         $r = Resultado $_.ticker; $fin = if ($r) { if (($r -eq 'yes') -eq ($_.lado -eq 'Up')) { 100 } else { 0 } } else { -1 }
         $alt = { param($b) if ($b -gt 0) { $n * ($b - $P) / 100 - $comE - (ComOrden $n $b) } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null } }
         $hc = [datetime]::ParseExact($_.hora_cierre, 'yyyy-MM-dd HH:mm:ss', $inv); $antes = $hc -lt $CAMBIO
         $antes8 = (-not $RECARGA) -or [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv) -lt $RECARGA   # por la hora de COMPRA (la fila se escribe al final de la ventana)
         $k0 = ($_.clave.Split('|')[0..1] -join '|'); $tr = if ($mrC.ContainsKey($k0)) { $tq = 15 - $mrC[$k0]; if ($tq -lt 3) { '0-3' } elseif ($tq -lt 7) { '3-7' } elseif ($tq -lt 10) { '7-10' } else { '10+' } } else { '?' }
-        [pscustomobject]@{ Tramo = $tr; Nuevo = -not $antes8; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Regla = $_.regla + $(if ($antes) { ' (antes del 7/12)' } elseif ($antes8) { ' (antes del 8/12)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
+        [pscustomobject]@{ Recup = ($_.recup -eq '1'); Tramo = $tr; Nuevo = -not $antes8; Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Regla = $_.regla + $(if ($antes) { ' (antes del 7/12)' } elseif ($antes8) { ' (antes del 8/12)' } else { '' }); N = $n; P = $P; Neto = (& $D $_.neto_usd); Motivo = $_.motivo_salida
             B70 = (& $D $_.b70_c); B75 = (& $D $_.b75_c); B80 = (& $D $_.b80_c)
             F70 = (& $alt (& $D $_.b70_c)); F75 = (& $alt (& $D $_.b75_c)); F80 = (& $alt (& $D $_.b80_c)); FP = $(if ($zp.ContainsKey($_.clave)) { & $alt $zp[$_.clave] } else { & $D $_.neto_usd }); FM = $(if ($zm.ContainsKey($_.clave)) { & $alt $zm[$_.clave] } elseif ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }); Agu = $(if ($fin -ge 0) { $n * ($fin - $P) / 100 - $comE } else { $null }) }
     })
@@ -60,14 +77,18 @@ if ($gwZ.Count -and $glZ.Count) { $awZ = ($gwZ | Measure-Object Neto -Average).A
 if ($Resumen) { $linea; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Linea -Res $res } catch { "ZETA en sombra: no se pudo leer ($($_.Exception.Message))" }; return }
 "=== ZETA: compra y vende con el libro real, valor justo del spot y salida decidida en cada vuelta (plata de MENTIRA) ==="
 $linea
+$rc = @($rows | Where-Object Recup)
+if ($rc.Count) { "NOTA: {0} ventas rearmadas desde zeta_operaciones.csv (se corto la nube antes de anotar el cierre; la banca ya las tenia). Desde la recarga: {1}" -f $rc.Count, (($rc | Where-Object Nuevo | ForEach-Object { "$($_.Hora.ToString('d/M HH:mm', $inv)) $($_.Regla) $(& $pl $_.Neto)" }) -join '; ') }
+if ($RECARGA -and $Dias -eq 0 -and -not $abierta) { $df = $banca - (50 + $tot); if ([Math]::Abs($df) -le 0.05) { "La banca cuadra: `$50 $(& $pl $tot) = `$$($banca.ToString('0.00', $inv))" } else { "OJO: la banca no cuadra con las operaciones, diferencia $(& $pl $df)" } }
 ""; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Comparar -Res $res } catch { "ACIERTOS: no se pudo leer ($($_.Exception.Message))" }; ""
 if (-not $rows.Count) { "Todavia sin operaciones cerradas." }
 ""
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
-    $x = @($g.Group); $ctr = ($x | Measure-Object N -Sum).Sum
-    $sum = { param($k) $v = @($x | Where-Object { $null -ne $_.$k }); if ($v.Count) { & $pl (($v | Measure-Object $k -Sum).Sum) } else { '-' } }
-    "{0,-10} {1,3} oper. | aciertos {2,3}% | neto {3} ({4}c por contrato) | el bid llego a 70c: {5}%, 75c: {6}%, 80c: {7}%" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)), ((($x | Measure-Object Neto -Sum).Sum / $ctr * 100).ToString('+0.0;-0.0', $inv)), [Math]::Round(@($x | Where-Object { $_.B70 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B75 -gt 0 }).Count / $x.Count * 100), [Math]::Round(@($x | Where-Object { $_.B80 -gt 0 }).Count / $x.Count * 100)
-    "           salidas en sombra (mismas compras): Zeta {0} | fijo 70c {1} | fijo 75c {2} | fijo 80c {3} | aguantar siempre {4} | intentos fallidos {5} | Zeta + parejo al final {6}" -f (& $pl (($x | Measure-Object Neto -Sum).Sum)), (& $sum 'F70'), (& $sum 'F75'), (& $sum 'F80'), (& $sum 'Agu'), (& $sum 'FM'), (& $sum 'FP')
+    $x = @($g.Group); $xs = @($x | Where-Object { -not $_.Recup }); $ctr = ($x | Measure-Object N -Sum).Sum
+    $sum = { param($k) $v = @($xs | Where-Object { $null -ne $_.$k }); if ($v.Count) { & $pl (($v | Measure-Object $k -Sum).Sum) } else { '-' } }
+    "{0,-10} {1,3} oper. | aciertos {2,3}% | neto {3} ({4}c por contrato) | el bid llego a 70c: {5}%, 75c: {6}%, 80c: {7}%" -f $g.Name, $x.Count, [Math]::Round(@($x | Where-Object { $_.Neto -gt 0 }).Count / $x.Count * 100), (& $pl (($x | Measure-Object Neto -Sum).Sum)), ((($x | Measure-Object Neto -Sum).Sum / $ctr * 100).ToString('+0.0;-0.0', $inv)), [Math]::Round(@($xs | Where-Object { $_.B70 -gt 0 }).Count / [Math]::Max(1, $xs.Count) * 100), [Math]::Round(@($xs | Where-Object { $_.B75 -gt 0 }).Count / [Math]::Max(1, $xs.Count) * 100), [Math]::Round(@($xs | Where-Object { $_.B80 -gt 0 }).Count / [Math]::Max(1, $xs.Count) * 100)
+    if (-not $xs.Count) { "           (rearmadas: no se sabe si el bid llego a 70/75/80c)"; continue }
+    "           salidas en sombra (mismas compras): Zeta {0} | fijo 70c {1} | fijo 75c {2} | fijo 80c {3} | aguantar siempre {4} | intentos fallidos {5} | Zeta + parejo al final {6}" -f (& $pl (($xs | Measure-Object Neto -Sum).Sum)), (& $sum 'F70'), (& $sum 'F75'), (& $sum 'F80'), (& $sum 'Agu'), (& $sum 'FM'), (& $sum 'FP')
 }
 ""
 "Por minuto de la ventana al comprar (JAR espera unos minutos antes de entrar):"
@@ -532,7 +553,7 @@ $grupos += , @('senales de velas', @($vv | ForEach-Object { [pscustomobject]@{ H
 $grupos += , @('ESTILO ZALO', @($ez | ForEach-Object { [pscustomobject]@{ Hora = $_.Hora; Gana = ($_.C -gt 0); C = $_.C } }))
 $grupos += , @('SUGERENCIA KAISER', @($ks | Where-Object { $_.Hora } | ForEach-Object { [pscustomobject]@{ Hora = $_.Hora; Gana = $_.Gana2; C = $_.Agu } }))
 $fCv = Join-Path $reg 'zeta_cierres.csv'
-if (Test-Path $fCv) { $grupos += , @('Zeta en vivo', @(Import-Csv $fCv | Where-Object { [double]::Parse($_.contratos, $inv) -gt 0 } | ForEach-Object { $n = [double]::Parse($_.neto_usd, $inv); [pscustomobject]@{ Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Gana = ($n -gt 0); C = 100 * $n / [double]::Parse($_.contratos, $inv) } })) }
+if (Test-Path $fCv) { $grupos += , @('Zeta en vivo', @($cierres | Where-Object { [double]::Parse($_.contratos, $inv) -gt 0 } | ForEach-Object { $n = [double]::Parse($_.neto_usd, $inv); [pscustomobject]@{ Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Gana = ($n -gt 0); C = 100 * $n / [double]::Parse($_.contratos, $inv) } })) }
 $lnH = { param($nom, $x) $x = @($x); if (-not $x.Count) { return }; "  {0,-26} n={1,4} | gana {2,3}% | {3,7} por contrato" -f $nom, $x.Count, [Math]::Round(@($x | Where-Object Gana).Count / $x.Count * 100), ((($x | Measure-Object C -Average).Average).ToString('+0.0;-0.0', $inv) + 'c') }
 ""; "=== POR HORA DEL DIA (hora de LA; aguantar al cierre, con comision) ==="
 if ($rangos.Count) {
@@ -612,7 +633,7 @@ if ($vvT.Count) {
 # candado diario
 $cand = @()
 if ($ez.Count) { $cand += , @('ESTILO ZALO', @($ez | Sort-Object Hora)) }
-if (Test-Path (Join-Path $reg 'zeta_cierres.csv')) { $cand += , @('Zeta en vivo', @(Import-Csv (Join-Path $reg 'zeta_cierres.csv') | ForEach-Object { [pscustomobject]@{ Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Usd = [double]::Parse($_.neto_usd, $inv) } } | Sort-Object Hora)) }
+if (Test-Path (Join-Path $reg 'zeta_cierres.csv')) { $cand += , @('Zeta en vivo', @($cierres | ForEach-Object { [pscustomobject]@{ Hora = [datetime]::ParseExact($_.clave.Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); Usd = [double]::Parse($_.neto_usd, $inv) } } | Sort-Object Hora)) }
 foreach ($cd in $cand) {
     $x = @($cd[1]); if (-not $x.Count) { continue }
     $res2 = foreach ($meta in 0, 2, 5) {
