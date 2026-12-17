@@ -1,0 +1,2 @@
+hora,ticker,objetivo,seg_rest,dato_utc,dato_atraso_s,reloj_s,seg_con_dato,historia_s,prom40,indice,estimado,sigma_1s,error,chance_up_c,libro_utc,up_ask,up_cant,dn_ask,dn_cant,lado,ventaja_c,ask_c,cant,libro2_utc,ask2_c,cant2,estado,motivo
+2026-12-17 03:29:42,KXBTC15M-26DEC170630-30,45722.50,19.9,2026-12-17T11:29:39.800Z,1.20,0.01,36,299,45685.91,45672.85,45681.56,2.897,2.494,0.00,2026-12-17T11:29:40.093Z,0.1,431363,100.0,0,Down,0.00,100.0,0,2026-12-17T11:29:42.171Z,100.0,0,no entra,sin cantidad en el libro
