@@ -74,13 +74,14 @@ $linea = "ZETA (BTC 15 min, banca de mentira {5}): banca `${0} | desde la recarg
 # 16/12 (Zalo): los aciertos adelante, siempre con el % que hacia falta al lado
 $gwZ = @($nue | Where-Object { $_.Neto -gt 0 }); $glZ = @($nue | Where-Object { $_.Neto -le 0 })
 if ($gwZ.Count -and $glZ.Count) { $awZ = ($gwZ | Measure-Object Neto -Average).Average; $alZ = - ($glZ | Measure-Object Neto -Average).Average; $linea += " | para no perder hacia falta acertar $([Math]::Round($alZ / ($awZ + $alZ) * 100))%" }
-if ($Resumen) { $linea; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Linea -Res $res } catch { "ZETA en sombra: no se pudo leer ($($_.Exception.Message))" }; return }
+if ($Resumen) { $linea; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Linea -Res $res } catch { "ZETA en sombra: no se pudo leer ($($_.Exception.Message))" }; try { & (Join-Path $PSScriptRoot 'zeta_interruptor_ver.ps1') -Linea } catch { "INTERRUPTOR: no se pudo leer ($($_.Exception.Message))" }; return }
 "=== ZETA: compra y vende con el libro real, valor justo del spot y salida decidida en cada vuelta (plata de MENTIRA) ==="
 $linea
 $rc = @($rows | Where-Object Recup)
 if ($rc.Count) { "NOTA: {0} ventas rearmadas desde zeta_operaciones.csv (se corto la nube antes de anotar el cierre; la banca ya las tenia). Desde la recarga: {1}" -f $rc.Count, (($rc | Where-Object Nuevo | ForEach-Object { "$($_.Hora.ToString('d/M HH:mm', $inv)) $($_.Regla) $(& $pl $_.Neto)" }) -join '; ') }
 if ($RECARGA -and $Dias -eq 0 -and -not $abierta) { $df = $banca - (50 + $tot); if ([Math]::Abs($df) -le 0.05) { "La banca cuadra: `$50 $(& $pl $tot) = `$$($banca.ToString('0.00', $inv))" } else { "OJO: la banca no cuadra con las operaciones, diferencia $(& $pl $df)" } }
 ""; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Comparar -Res $res } catch { "ACIERTOS: no se pudo leer ($($_.Exception.Message))" }; ""
+try { & (Join-Path $PSScriptRoot 'zeta_interruptor_ver.ps1') } catch { "INTERRUPTOR: no se pudo leer ($($_.Exception.Message))" }; ""   # 16/12
 if (-not $rows.Count) { "Todavia sin operaciones cerradas." }
 ""
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {

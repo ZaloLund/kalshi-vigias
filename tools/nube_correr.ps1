@@ -10,10 +10,13 @@ $reg = Join-Path $raiz "registros"
 # Canal de avisos (secreto de GitHub): se escribe solo en el disco del runner, nunca en el repo (.gitignore)
 if ($env:NTFY_TOPIC) { [IO.File]::WriteAllText((Join-Path $reg ".ntfy_topic"), $env:NTFY_TOPIC.Trim()) }
 
-function Guardar([string]$msg) {
-    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "kalshi_practica.ps1") | Out-Null
+# 16/12: candado con Zeta (zeta_pendientes.ps1): la foto nunca sale con una compra o venta anotada a medias. -Rapido: solo los registros de Zeta.
+$candado = New-Object Threading.Mutex($false, 'zeta_registros')
+function Guardar([string]$msg, [switch]$Rapido) {
+    if (-not $Rapido) { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "kalshi_practica.ps1") | Out-Null }
     # registros/*.csv incluye practica_realista.csv (MODO REALISTA, 6/12) y practica_confianza.csv
-    git add registros/*.csv registros/logs 2>$null
+    try { [void]$candado.WaitOne(15000) } catch { }
+    try { if ($Rapido) { git add registros/zeta_*.csv 2>$null } else { git add registros/*.csv registros/logs 2>$null } } finally { try { $candado.ReleaseMutex() } catch { } }
     git diff --cached --quiet
     if ($LASTEXITCODE -ne 0) { git commit -q -m $msg }
     # 7/12: merge en vez de rebase. El rebase reescribia los CSV que los vigias tienen abiertos
@@ -38,6 +41,8 @@ $pN = Start-Process powershell -ArgumentList $comunes -NoNewWindow -PassThru -Re
 $pB = Start-Process powershell -ArgumentList ($comunes + @('-Moneda', 'BTC', '-SoloTren')) -NoNewWindow -PassThru -RedirectStandardOutput "vigia_btc.out" -RedirectStandardError "vigia_btc.err"
 # ZETA (7/12): el bot de BTC con plata de mentira, en su propia vuelta de ~1 s (libro real + spot). Ver tools\zeta.ps1.
 $pZ = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\zeta.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "zeta.out" -RedirectStandardError "zeta.err"
+# INTERRUPTOR (16/12): una vez por corrida revisa si alguna senal + salida pasa TODO el filtro y la prende (plata de mentira). Zeta lo relee cada minuto.
+$pI = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\zeta_interruptor.ps1', '-Aplicar') -NoNewWindow -PassThru -RedirectStandardOutput "interruptor.out" -RedirectStandardError "interruptor.err"
 # ANALISTA DE BTC de Kaiser (8/12, pedido de Zalo): una sugerencia por minuto (Up/Down/esperar, confianza, motivo) en
 # registros/sugerencia_btc.csv, solo con datos publicos de Coinbase. No opera: el reporte de Zeta la mide en sombra (SUGERENCIA KAISER).
 # Copia de ZaloLund/kaiser (tools/kaiser_btc_analista.ps1 y contexto_btc.txt con la Fed); la mantiene el chat de Kaiser.
@@ -47,8 +52,15 @@ $pW = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy',
 Write-Output "Vigias prendidos a las $(Get-Date -Format 'HH:mm') (hora de Los Angeles), por $Minutos min."
 
 $fin = (Get-Date).AddMinutes($Minutos + 2)
+$fSubir = Join-Path $reg ".zeta_subir"; $subido = Get-Date
 while ((Get-Date) -lt $fin -and -not ($pN.HasExited -and $pB.HasExited)) {
-    Start-Sleep ([int][Math]::Max(5, [Math]::Min(900, ($fin - (Get-Date)).TotalSeconds)))
+    # 16/12: cada 5 s mira si Zeta compro o vendio (.zeta_subir) y sube enseguida sus registros, para que un corte no se los coma
+    $prox = (Get-Date).AddSeconds([Math]::Max(5, [Math]::Min(900, ($fin - (Get-Date)).TotalSeconds)))
+    while ((Get-Date) -lt $prox) {
+        Start-Sleep 5
+        $t = if (Test-Path $fSubir) { (Get-Item $fSubir -Force).LastWriteTime } else { $subido }
+        if ($t -gt $subido) { $subido = $t; Guardar "zeta: compra o venta (practica) $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -Rapido }
+    }
     foreach ($m in 'near', 'btc') {
         $l = Join-Path $reg "vigia_${m}_log.csv"
         $hace = if (Test-Path $l) { [math]::Round(((Get-Date) - (Get-Item $l).LastWriteTime).TotalSeconds) } else { -1 }
@@ -56,7 +68,7 @@ while ((Get-Date) -lt $fin -and -not ($pN.HasExited -and $pB.HasExited)) {
     }
     Guardar "practica: datos de la nube $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 }
-foreach ($p in $pN, $pB, $pZ, $pK, $pW) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+foreach ($p in $pN, $pB, $pZ, $pK, $pW, $pI) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
 
 # Los registros segundo a segundo de esta corrida van a registros/logs (uno por corrida, para medir estrategias despues)
 $sello = Get-Date -Format 'yyyy-MM-dd_HHmm'
@@ -73,5 +85,5 @@ foreach ($m in 'near', 'btc') {   # libro real cada vuelta (7/12)
 $lz = Join-Path $reg "zeta_seg_log.csv"   # Zeta: libro + spot + valor justo cada ~1 s
 if (Test-Path $lz) { Move-Item $lz (Join-Path $reg "logs\${sello}_zeta.csv") -Force }
 Guardar "practica: fin de corrida $sello"
-foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err', 'kaiser_analista.err', 'btc_segundo.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
+foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err', 'kaiser_analista.err', 'btc_segundo.err', 'interruptor.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
 Write-Output "Listo."
