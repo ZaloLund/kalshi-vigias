@@ -54,9 +54,13 @@ $tot = ($nue | Measure-Object Neto -Sum).Sum; if (-not $tot) { $tot = 0 }
 $ac = @($nue | Where-Object { $_.Neto -gt 0 }).Count
 $desdeTxt = if ($RECARGA) { 'recargada a $50 el ' + $RECARGA.ToString('d/M HH:mm', $inv) } else { 'recarga del 8/12 pendiente (la hace la primera vuelta sin compra abierta)' }
 $linea = "ZETA (BTC 15 min, banca de mentira {5}): banca `${0} | desde la recarga {1} operaciones, aciertos {2} | neto {3}{4}" -f $banca.ToString('0.00', $inv), $nue.Count, $(if ($nue.Count) { "$([Math]::Round($ac / $nue.Count * 100))%" } else { '-' }), (& $pl $tot), $(if ($abierta) { " | abierta: $($abierta.regla) $($abierta.lado) $($abierta.contratos) a $($abierta.entrada_c)c" } else { '' }), $desdeTxt
-if ($Resumen) { $linea; return }
+# 16/12 (Zalo): los aciertos adelante, siempre con el % que hacia falta al lado
+$gwZ = @($nue | Where-Object { $_.Neto -gt 0 }); $glZ = @($nue | Where-Object { $_.Neto -le 0 })
+if ($gwZ.Count -and $glZ.Count) { $awZ = ($gwZ | Measure-Object Neto -Average).Average; $alZ = - ($glZ | Measure-Object Neto -Average).Average; $linea += " | para no perder hacia falta acertar $([Math]::Round($alZ / ($awZ + $alZ) * 100))%" }
+if ($Resumen) { $linea; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Linea -Res $res } catch { "ZETA en sombra: no se pudo leer ($($_.Exception.Message))" }; return }
 "=== ZETA: compra y vende con el libro real, valor justo del spot y salida decidida en cada vuelta (plata de MENTIRA) ==="
 $linea
+""; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Comparar -Res $res } catch { "ACIERTOS: no se pudo leer ($($_.Exception.Message))" }; ""
 if (-not $rows.Count) { "Todavia sin operaciones cerradas." }
 ""
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
@@ -154,15 +158,15 @@ if (Test-Path $fV) {
             ""; "=== LINEAS ZALO EN SOMBRA (la estrategia de Zalo; 60 dias en tools\estudio_lineas.ps1). Plata de mentira. ==="
             foreach ($q in @('aguantar', 'Agu'), @('vender a 75c', 'L75'), @('entrada + 20c', 'L20')) { "  {0,-14} {1}" -f $q[0], (& $Fl $lz $q[1]) }
             "  Por dia (aguantar | vender a entrada + 20c):"
-            foreach ($d in ($lz | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}  |  {2}" -f $d.Name, (& $Fl @($d.Group) 'Agu'), (& $Fl @($d.Group) 'L20') }
+            foreach ($diaG in ($lz | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}  |  {2}" -f $diaG.Name, (& $Fl @($diaG.Group) 'Agu'), (& $Fl @($diaG.Group) 'L20') }
             # 11/12 (Zalo la sigue aparte): en 60 dias dio 81% contra 75% necesario, +3.9c, n=31, elegida despues de mirar (no paso el anti-suerte)
             $rm = @($lz | Where-Object S -eq 'LINEAS ZALO: RUPTURA en maximo')
             "  RUPTURA en el maximo, vender a +20c (60 dias: n=31, acierta 81%, hacia falta 75%, +3.9c):"
-            if ($rm.Count) { "    total       {0}" -f (& $Fl $rm 'L20'); foreach ($d in ($rm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $d.Name, (& $Fl @($d.Group) 'L20') } } else { "    todavia ninguna en sombra" }
+            if ($rm.Count) { "    total       {0}" -f (& $Fl $rm 'L20'); foreach ($diaG in ($rm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $diaG.Name, (& $Fl @($diaG.Group) 'L20') } } else { "    todavia ninguna en sombra" }
             # 11/12: la mejor del MAPA DE VARIANTES (tools\estudio_mapa.ps1): 1.er mes +8.9c (n=44), 2.o mes +7.3c (n=60), bootstrap 0.91: no paso, se vigila
             $vm = @($vv | Where-Object { $_.S -eq 'LINEAS ZALO: RUPTURA en medio' -and $_.P -ge 40 -and $_.P -lt 60 -and $_.Mr -ge 9 -and $_.Mr -le 13 -and $_.Det -match 'rango ([\d.]+)x; volumen ([\d.]+)x' -and [double]::Parse($Matches[1], $inv) -ge 6 -and [double]::Parse($Matches[1], $inv) -lt 10 -and [double]::Parse($Matches[2], $inv) -lt 1 } | Sort-Object Hora | Group-Object Tk | ForEach-Object { $_.Group[0] })
             "  A VIGILAR: RUPTURA en la linea del medio, 40-60c, faltan 9-13 min, rango 6-10, volumen bajo, aguantar (60 dias: 1.er mes +8.9c, 2.o +7.3c; no paso el anti-suerte):"
-            if ($vm.Count) { "    total       {0}" -f (& $Fl $vm 'Agu'); foreach ($d in ($vm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $d.Name, (& $Fl @($d.Group) 'Agu') } } else { "    todavia ninguna en sombra" }
+            if ($vm.Count) { "    total       {0}" -f (& $Fl $vm 'Agu'); foreach ($diaG in ($vm | Group-Object { $_.Hora.ToString('yyyy-MM-dd', $inv) } | Sort-Object Name)) { "    {0}  {1}" -f $diaG.Name, (& $Fl @($diaG.Group) 'Agu') } } else { "    todavia ninguna en sombra" }
         }
         # SUBIDON EN EL PISO (practica de Zalo 10:30): salidas de la idea (vender a 70, 75 o 90, aguantar, o cuando se rompe el piso)
         $x = @($vv | Where-Object { $_.S -like 'SUBIDON EN EL PISO*' })
