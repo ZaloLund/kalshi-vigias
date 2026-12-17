@@ -62,6 +62,7 @@ function Anotar([string]$f, [string]$cab, [object[]]$v) {
     Add-Content $f (($v | ForEach-Object { "$_" -replace ',', ';' }) -join ',') -Encoding UTF8   # 7/12: sin comas adentro de un valor (corren las columnas)
 }
 
+. (Join-Path $PSScriptRoot 'zeta_pendientes.ps1')   # 16/12: cierres pendientes y candado
 # --- banca y compra abierta de corridas anteriores ---
 $script:banca = $BANCA_INI
 if (Test-Path $fBan) { $ult = Import-Csv $fBan | Select-Object -Last 1; if ($ult) { $script:banca = [double]::Parse($ult.banca_usd, $inv) } }
@@ -94,14 +95,16 @@ function Cerrar([double]$salida, [string]$motivo, [bool]$vendida) {
     $p = $script:pos; $n = $p.N
     $comV = if ($vendida) { ComOrden $n $salida } else { 0 }
     $neto = $n * ($salida - $p.P) / 100 - $p.Com - $comV
+    Bloquear; try {
     $script:banca = [Math]::Round($script:banca + $n * $salida / 100 - $comV, 4); Guardar-Banca "$(if ($vendida) { 'venta' } else { 'cierre' }) $($p.Tk)"
     Anotar $fOps 'hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd' @((Ahora), $p.Tk, $p.Regla, $p.Lado, $(if ($vendida) { 'venta' } else { 'cierre' }), (F $salida '0.0'), $n, (F $comV), $motivo, (F $script:fairLado '0.0'), (F $script:spot), (F $script:atraso '0.0'), (F $script:minRest '0.0'), (F $script:banca))
     $p | Add-Member -Force Salida $salida; $p | Add-Member -Force Neto $neto; $p | Add-Member -Force Motivo $motivo; $p | Add-Member -Force BancaD $script:banca
-    $script:somb.Add($p)
+    $script:somb.Add($p); Guardar-Pendientes; $script:pos = $null; Guardar-Abierta
+    } finally { Soltar }; Pedir-Subida
     $ic = if ($neto -ge 0) { [char]::ConvertFromUtf32(0x2705) } else { [char]::ConvertFromUtf32(0x274C) }   # 7/12: sin BOM el emoji literal llegaba roto
     $sg = if ($neto -ge 0) { '+' } else { '-' }
     Celular ("{0} Zeta{6}{1}{6}{2}{6}{3}`${4}{6}banca `${5}" -f $ic, $p.Regla, $p.Lado.ToUpper(), $sg, (F ([Math]::Abs($neto))), (F $script:banca), " $([char]0x00B7) ")
-    $script:pos = $null; Guardar-Abierta
+    if ($p.Regla -like 'AUTO *') { Auto-Revisar $p.Regla }   # 16/12: INTERRUPTOR
 }
 # Sombra: despues de vender se sigue mirando el bid hasta el cierre (vender fijo a 70/75/80 = el bid de la primera vez que
 # llego). La fila de zeta_cierres.csv se escribe al cerrar la ventana; el resumen calcula fijo 70/75/80 y aguantar con el resultado.
@@ -109,13 +112,18 @@ function Sombra-Seguir([bool]$todas) {
     foreach ($p in $script:somb.ToArray()) {
         if (-not $todas -and $script:libro -and $p.Tk -eq $script:libro.Tk) {
             $bid = if ($p.Lado -eq 'Up') { $script:libro.UpBid } else { $script:libro.DnBid }
+            $b0 = "$($p.B70)|$($p.B75)|$($p.B80)"
             if ($bid -ge 70 -and -not $p.B70) { $p.B70 = $bid }; if ($bid -ge 75 -and -not $p.B75) { $p.B75 = $bid }; if ($bid -ge 80 -and -not $p.B80) { $p.B80 = $bid }
+            if ($b0 -ne "$($p.B70)|$($p.B75)|$($p.B80)") { Guardar-Pendientes }
             continue
         }
+        Bloquear; try {
         Anotar $fCie 'clave,ticker,regla,lado,entrada_c,contratos,comision_entrada_usd,salida_c,neto_usd,banca_usd,motivo_salida,b70_c,b75_c,b80_c,hora_cierre' @($p.Clave, $p.Tk, $p.Regla, $p.Lado, (F $p.P '0.00'), $p.N, (F $p.Com), (F $p.Salida '0.0'), (F $p.Neto), (F $p.BancaD), $p.Motivo, (F $p.B70 '0.0'), (F $p.B75 '0.0'), (F $p.B80 '0.0'), (Ahora))
-        $script:somb.Remove($p) | Out-Null
+        $script:somb.Remove($p) | Out-Null; Guardar-Pendientes
+        } finally { Soltar }
     }
 }
+Leer-Pendientes; if ($script:pos -and (Abierta-YaCerrada $script:pos)) { $script:pos = $null; Guardar-Abierta }   # 16/12: retomar despues de un corte
 $script:resT = [datetime]::MinValue
 function Resultado([string]$tk) {
     if (((Get-Date) - $script:resT).TotalSeconds -lt 10) { return $null }
@@ -273,7 +281,7 @@ function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, 
     if (-not $niveles.Count) { return }
     # 8/12: tamano fijo light (1/8) para todo, para que una mala no vacie la banca. $fuerte queda solo en el nombre de la regla.
     # 10/12 (decision de Zalo): RECHAZO MECHA e INDECISION, las dos que compran en vivo, a 1/16 de la banca.
-    $parte = if ($regla -in 'RECHAZO MECHA', 'INDECISION') { 16 } else { 8 }
+    $parte = if ($regla -in 'RECHAZO MECHA', 'INDECISION' -or $regla -like 'AUTO *') { 16 } else { 8 }
     $best = 100 - $niveles[0].P; $plata = $script:banca / $parte; $n = 0; $costo = 0.0
     foreach ($l in $niveles) {
         $pr = 100 - $l.P; if ($pr -gt $best + 1) { break }
@@ -284,12 +292,14 @@ function Comprar([string]$regla, [string]$lado, [string]$motivo, [double]$zona, 
     $n = [int]$n; if ($n -lt 1) { return }
     $prom = $costo / $n * 100; $com = ComOrden $n $prom
     if ($costo + $com -gt $script:banca) { return }
+    Bloquear; try {
     $script:banca = [Math]::Round($script:banca - $costo - $com, 4); Guardar-Banca "compra $($script:m.ticker)"
     $clave = "$(Ahora)|$($script:m.ticker)|$regla|$lado"
     $script:pos = [pscustomobject]@{ Clave = $clave; Tk = $script:m.ticker; Regla = $regla; Lado = $lado; P = [Math]::Round($prom, 2); N = $n; Com = $com; Zona = $zona; ZArriba = $zArriba; Cierre = $script:cierreU; Fuerte = $fuerte; B70 = 0.0; B75 = 0.0; B80 = 0.0 }
     $script:entradasV++
     Guardar-Abierta
     Anotar $fOps 'hora,ticker,regla,lado,accion,precio_c,contratos,comision_usd,motivo,valor_justo_c,spot,atraso_s,min_rest,banca_usd' @((Ahora), $script:m.ticker, $regla, $lado, 'compra', (F $prom '0.0'), $n, (F $com), $motivo, (F $script:fairLado '0.0'), (F $script:spot), (F $script:atraso '0.0'), (F $script:minRest '0.0'), (F $script:banca))
+    } finally { Soltar }; Pedir-Subida
     Write-Output "  [zeta] COMPRA $regla $lado $n a $(F $prom '0.0')c ($motivo) banca `$$(F $script:banca)"
 }
 
@@ -708,6 +718,7 @@ function Bart-Revisar {
 }
 # 9/12 noche (practica de Zalo): SOPORTE Y RESISTENCIA en sombra; ver tools\zeta_niveles.ps1
 . (Join-Path $PSScriptRoot 'zeta_niveles.ps1')
+. (Join-Path $PSScriptRoot 'zeta_auto.ps1')   # 16/12: INTERRUPTOR
 $script:nivHecho = @{}; $fSN = Join-Path $reg 'sombra_nivel_salida.csv'
 # FILTRO DE TIEMPO (10/12, practica de Zalo): dolares por minuto que faltan al objetivo contra el ritmo (|cambio| medio por minuto, 15 min). Solo se anota.
 $fST = Join-Path $reg 'sombra_tiempo.csv'
@@ -969,7 +980,8 @@ while ((Get-Date) -lt $fin) {
             if ($bid -ge 70 -and -not $p.B70) { $p.B70 = $bid }; if ($bid -ge 75 -and -not $p.B75) { $p.B75 = $bid }; if ($bid -ge 80 -and -not $p.B80) { $p.B80 = $bid }
             $neto = $bid - (ComOrden $p.N $bid) / $p.N * 100   # lo que deja vender, en centavos por contrato
             $mot = $null
-            if ($p.Regla -like 'ESTILO ZALO*') {
+            if ($p.Regla -like 'AUTO *') { $mot = Auto-Salida $p $bid $segR }   # 16/12: INTERRUPTOR (zeta_auto.ps1)
+            elseif ($p.Regla -like 'ESTILO ZALO*') {
                 # 8/12: como su sombra. Cash en el primer salto; corte rapido si se da vuelta.
                 $contra = ($p.Lado -eq 'Up' -and $script:fzTick -eq -1) -or ($p.Lado -eq 'Down' -and $script:fzTick -eq 1)
                 if ($bid -gt 0 -and $bid -ge [Math]::Max(75, $p.P + 15)) { $mot = 'cash en el salto: bid 75+ y 15c+ sobre la entrada' }
@@ -1017,6 +1029,8 @@ while ((Get-Date) -lt $fin) {
                 }
             }
         }
+        # 16/12: INTERRUPTOR. Solo compra lo que paso todo el filtro (registros/zeta_interruptor.csv). Sin reglas prendidas no hace nada.
+        Auto-Leer; Auto-Entrar $t0 ($fresco -and $fUp -ge 0 -and $segR -ge 180 -and $script:banca -ge 1 -and $script:entradasV -lt 4 -and -not (En-Noticia)) $fUp
         # Reglas viejas: ya no compran, se anotan en sombra (siempre, haya o no compra abierta)
         if ($fresco -and $fUp -ge 0) {
             # toque y rebote en una zona (como JAR FLIP/LOCK), con la ultima vela de 1 min a favor

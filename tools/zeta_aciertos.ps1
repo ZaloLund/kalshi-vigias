@@ -6,6 +6,7 @@
 #    Sale del libro real por segundo (registros/logs/*_zeta.csv). «hace falta» cuenta las dos comisiones y el bid real del momento.
 #    Si el libro se corta mas de 20 s antes de saberlo, esa entrada no cuenta. Si llega al cierre sin ninguna de las dos, vale el cierre.
 # Cada senal cuenta una vez por ventana (la primera). Comision exacta: 7*p*(1-p), sin redondear.
+# 1b) PERDIO e iba + (16/12, idea de Zalo: vivir del cash out): de las perdidas, cuantas habian ido ganando +10 / +20 / +30c.
 # 3) -Comparar: en que se parecen las que ganaron (hora, minutos, precio, tendencia). Son ideas para probar con datos nuevos, NO reglas.
 param([int]$Dias = 0, [switch]$Comparar, [switch]$Linea, [hashtable]$Res = $null, [string]$Reg = '')
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -23,7 +24,7 @@ function ResZ([string]$tk) {
 }
 if (-not ('AciZ' -as [type])) { Add-Type -TypeDefinition @'
 using System; using System.IO; using System.Linq; using System.Collections.Generic; using System.Globalization;
-public class EnZ { public string S, Tk; public DateTime H; public bool Up, Gana; public double P, Mr, Tend = double.NaN; public int[] Pri = new int[3]; public double[] Net = new double[3]; public double Agu; public double[] Azar = {double.NaN,double.NaN,double.NaN}; }
+public class EnZ { public string S, Tk; public DateTime H; public bool Up, Gana; public double P, Mr, Max, Tend = double.NaN; public int[] Pri = new int[3]; public double[] Net = new double[3]; public double Agu; public double[] Azar = {double.NaN,double.NaN,double.NaN}; }
 public static class AciZ {
   static CultureInfo I = CultureInfo.InvariantCulture; public static double[] X = {5,10,20};
   class Q { public DateTime H; public double U, D; }
@@ -53,7 +54,7 @@ foreach ($l in [IO.File]::ReadAllLines($fV)) {
     $n = $x.Count; $S = $x[2]; if ($S -eq 'PRUEBA' -or $ya.ContainsKey("$($x[1])|$S")) { continue }
     $hh = [datetime]::ParseExact($x[0].Split('|')[0], 'yyyy-MM-dd HH:mm:ss', $inv); if ($hh -lt $des) { continue }
     $r = ResZ $x[1]; if (-not $r) { continue }; $ya["$($x[1])|$S"] = 1
-    $e = New-Object EnZ; $e.S = $S; $e.Tk = $x[1]; $e.H = $hh; $e.Up = $x[3] -eq 'Up'; $e.Gana = ($r -eq 'yes') -eq $e.Up; $e.P = [double]::Parse($x[$n - 8], $inv); $e.Mr = [double]::Parse($x[$n - 7], $inv)
+    $e = New-Object EnZ; $e.S = $S; $e.Tk = $x[1]; $e.H = $hh; $e.Up = $x[3] -eq 'Up'; $e.Gana = ($r -eq 'yes') -eq $e.Up; $e.P = [double]::Parse($x[$n - 8], $inv); $e.Mr = [double]::Parse($x[$n - 7], $inv); $e.Max = [double]::Parse($x[$n - 5], $inv)
     $lista.Add($e); [void]$tks.Add($e.Tk)
 }
 if (-not $lista.Count) { return }
@@ -65,14 +66,17 @@ $pr = { param($q, $k) $z = @($q | Where-Object { [Math]::Abs($_.Pri[$k]) -eq 1 }
     $g = @($z | Where-Object { $_.Pri[$k] -eq 1 }); $b = @($z | Where-Object { $_.Pri[$k] -eq -1 }); $aw = if ($g.Count) { ($g | ForEach-Object { $_.Net[$k] } | Measure-Object -Average).Average } else { 0 }; $al = if ($b.Count) { - ($b | ForEach-Object { $_.Net[$k] } | Measure-Object -Average).Average } else { 0 }
     $ne = if ($g.Count -and $b.Count -and $aw + $al -gt 0) { '{0:0}' -f ($al / ($aw + $al) * 100) } else { '-' }
     "{0,3:0}% ({1,2}%) {2,5}" -f ($g.Count * 100 / $z.Count), $ne, "n=$($z.Count)" }
+# 16/12: de las que PERDIERON, cuantas habian ido ganando +10, +20 y +30c en algun momento (max_bid_c = mejor bid real visto despues de entrar)
+$iba = { param($q) $z = @($q | Where-Object { -not $_.Gana }); if (-not $z.Count) { return "-".PadLeft(15) }; "{0,3:0} /{1,3:0} /{2,3:0}%" -f @(10, 20, 30 | ForEach-Object { $m = $_; @($z | Where-Object { $_.Max -ge $_.P + $m }).Count * 100 / $z.Count }) }
 $fila = { param($nom, $q) $q = @($q); $er = [AciZ]::Err([double[]]@($q | ForEach-Object Agu), [string[]]@($q | ForEach-Object Tk))
-    "{0,-34} {1,4} | {2,4:0}%  ({3,3:0}%) | {4,6:+0.0;-0.0}c +-{5,-4:0.0} | {6} | {7} | {8}" -f $nom, $q.Count, (& $ac $q), (& $nec $q), ($q | Measure-Object Agu -Average).Average, $er, (& $pr $q 0), (& $pr $q 1), (& $pr $q 2) }
+    "{0,-34} {1,4} | {2,4:0}%  ({3,3:0}%) | {4,6:+0.0;-0.0}c +-{5,-4:0.0} | {9} | {6} | {7} | {8}" -f $nom, $q.Count, (& $ac $q), (& $nec $q), ($q | Measure-Object Agu -Average).Average, $er, (& $pr $q 0), (& $pr $q 1), (& $pr $q 2), (& $iba $q) }
 $vent = @($lista | Group-Object Tk).Count
 "=== ACIERTOS DE ZETA (en sombra, plata de MENTIRA; desde el $($des.ToString('d/M h:mm tt', $inv))): acierta {0:0}% y hace falta {1:0}% | {2} senales en {3} ventanas ===" -f (& $ac $lista), (& $nec $lista), $lista.Count, $vent
 "Entre parentesis, lo que HACE FALTA para no perder segun el precio pagado y la comision. Si el acierto no lo pasa, pierde plata."
-"{0,-34} {1,4} | {2,-13} | {3,-13} | {4,-16} | {5,-16} | {6}" -f 'senal', 'n', 'ACIERTA', 'margen', 'SUBE 5c antes', 'SUBE 10c antes', 'SUBE 20c antes de bajar lo mismo'
+"PERDIO e iba + = de las que perdio al cierre, cuantas habian ido ganando +10 / +20 / +30c en algun momento. Ojo: vender siempre ahi tambien corta a las ganadoras."
+"{0,-34} {1,4} | {2,-13} | {3,-13} | {4,-15} | {5,-16} | {6,-16} | {7}" -f 'senal', 'n', 'ACIERTA', 'margen', 'PERDIO e iba +', 'SUBE 5c antes', 'SUBE 10c antes', 'SUBE 20c antes de bajar lo mismo'
 & $fila 'TODAS' $lista
-if ($hayL) { $az = @(0..2 | ForEach-Object { $k = $_; ($lista | Where-Object { [Math]::Abs($_.Pri[$k]) -eq 1 -and -not [double]::IsNaN($_.Azar[$k]) } | ForEach-Object { $_.Azar[$k] } | Measure-Object -Average).Average }); "{0,-34} {1,4} | {1,-13} | {1,-13} | {2,3:0}%              | {3,3:0}%              | {4,3:0}%" -f '  (una moneda al aire daria)', '', $az[0], $az[1], $az[2] }
+if ($hayL) { $az = @(0..2 | ForEach-Object { $k = $_; ($lista | Where-Object { [Math]::Abs($_.Pri[$k]) -eq 1 -and -not [double]::IsNaN($_.Azar[$k]) } | ForEach-Object { $_.Azar[$k] } | Measure-Object -Average).Average }); "{0,-34} {1,4} | {1,-13} | {1,-13} | {1,-15} | {2,3:0}%              | {3,3:0}%              | {4,3:0}%" -f '  (una moneda al aire daria)', '', $az[0], $az[1], $az[2] }
 $lz = @($lista | Where-Object { $_.S -like 'LINEAS ZALO*' -and $_.Mr -ge 5 -and $_.Mr -le 13 } | Sort-Object H | Group-Object Tk | ForEach-Object { $_.Group[0] }); if ($lz.Count) { & $fila 'LINEAS ZALO (1.a por ventana)' $lz }
 $gs = @($lista | Group-Object S | ForEach-Object { [pscustomobject]@{ N = $_.Name; Q = $_.Group; M = ($_.Group | Measure-Object Agu -Average).Average } } | Sort-Object M -Descending)
 foreach ($g in ($gs | Where-Object { $_.Q.Count -ge 30 })) { & $fila $g.N $g.Q }
