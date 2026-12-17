@@ -82,6 +82,7 @@ if ($rc.Count) { "NOTA: {0} ventas rearmadas desde zeta_operaciones.csv (se cort
 if ($RECARGA -and $Dias -eq 0 -and -not $abierta) { $df = $banca - (50 + $tot); if ([Math]::Abs($df) -le 0.05) { "La banca cuadra: `$50 $(& $pl $tot) = `$$($banca.ToString('0.00', $inv))" } else { "OJO: la banca no cuadra con las operaciones, diferencia $(& $pl $df)" } }
 ""; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Comparar -Res $res } catch { "ACIERTOS: no se pudo leer ($($_.Exception.Message))" }; ""
 try { & (Join-Path $PSScriptRoot 'zeta_interruptor_ver.ps1') } catch { "INTERRUPTOR: no se pudo leer ($($_.Exception.Message))" }; ""   # 16/12
+try { & (Join-Path $PSScriptRoot 'zeta_promedio_ver.ps1') } catch { "PROMEDIO CASI CERRADO: no se pudo leer ($($_.Exception.Message))" }; ""   # 16/12
 if (-not $rows.Count) { "Todavia sin operaciones cerradas." }
 ""
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
