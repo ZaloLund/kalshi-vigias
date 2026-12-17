@@ -43,6 +43,8 @@ $pB = Start-Process powershell -ArgumentList ($comunes + @('-Moneda', 'BTC', '-S
 $pZ = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\zeta.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "zeta.out" -RedirectStandardError "zeta.err"
 # INTERRUPTOR (16/12): una vez por corrida revisa si alguna senal + salida pasa TODO el filtro y la prende (plata de mentira). Zeta lo relee cada minuto.
 $pI = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\zeta_interruptor.ps1', '-Aplicar') -NoNewWindow -PassThru -RedirectStandardOutput "interruptor.out" -RedirectStandardError "interruptor.err"
+# PROMEDIO CASI CERRADO (16/12): una idea de entrada solo en sombra, sin compras. Usa el indice de btc_segundo.ps1. Ver tools\zeta_promedio.ps1.
+$pP = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\zeta_promedio.ps1', '-Minutos', "$Minutos") -NoNewWindow -PassThru -RedirectStandardOutput "zeta_promedio.out" -RedirectStandardError "zeta_promedio.err"
 # ANALISTA DE BTC de Kaiser (8/12, pedido de Zalo): una sugerencia por minuto (Up/Down/esperar, confianza, motivo) en
 # registros/sugerencia_btc.csv, solo con datos publicos de Coinbase. No opera: el reporte de Zeta la mide en sombra (SUGERENCIA KAISER).
 # Copia de ZaloLund/kaiser (tools/kaiser_btc_analista.ps1 y contexto_btc.txt con la Fed); la mantiene el chat de Kaiser.
@@ -68,7 +70,7 @@ while ((Get-Date) -lt $fin -and -not ($pN.HasExited -and $pB.HasExited)) {
     }
     Guardar "practica: datos de la nube $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 }
-foreach ($p in $pN, $pB, $pZ, $pK, $pW, $pI) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+foreach ($p in $pN, $pB, $pZ, $pK, $pW, $pI, $pP) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
 
 # Los registros segundo a segundo de esta corrida van a registros/logs (uno por corrida, para medir estrategias despues)
 $sello = Get-Date -Format 'yyyy-MM-dd_HHmm'
@@ -85,5 +87,5 @@ foreach ($m in 'near', 'btc') {   # libro real cada vuelta (7/12)
 $lz = Join-Path $reg "zeta_seg_log.csv"   # Zeta: libro + spot + valor justo cada ~1 s
 if (Test-Path $lz) { Move-Item $lz (Join-Path $reg "logs\${sello}_zeta.csv") -Force }
 Guardar "practica: fin de corrida $sello"
-foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err', 'kaiser_analista.err', 'btc_segundo.err', 'interruptor.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
+foreach ($f in 'vigia_near.err', 'vigia_btc.err', 'zeta.err', 'kaiser_analista.err', 'btc_segundo.err', 'interruptor.err', 'zeta_promedio.err') { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "== $f"; Get-Content $f -Tail 20 } }
 Write-Output "Listo."

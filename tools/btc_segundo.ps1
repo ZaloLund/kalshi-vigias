@@ -17,7 +17,8 @@ $velas = New-Object 'System.Collections.Generic.SortedDictionary[long,double[]]'
 $script:ini = 0; $demoras = New-Object System.Collections.Generic.List[double]; $ultP = 0.0; $ultT = [DateTimeOffset]::MinValue
 $kr = 0.0; $bs = 0.0; $tExt = [datetime]::MinValue; $tEsc = [datetime]::MinValue; $nMsg = 0
 
-function Guardar-Atomico([string]$f, [string]$txt) { $t = "$f.tmp"; [IO.File]::WriteAllText($t, $txt); Move-Item $t $f -Force }
+# 16/12: si justo lo esta leyendo otro (Zeta o zeta_promedio) reintenta; antes el choque cortaba la conexion y se perdia un minuto de velas. Si no puede, queda para el segundo siguiente.
+function Guardar-Atomico([string]$f, [string]$txt) { $t = "$f.tmp"; for ($i = 0; $i -lt 8; $i++) { try { [IO.File]::WriteAllText($t, $txt); Move-Item $t $f -Force; return } catch { Start-Sleep -Milliseconds 15 } } }
 
 function Conectar {
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
