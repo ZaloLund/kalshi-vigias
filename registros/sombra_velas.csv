@@ -4820,3 +4820,7 @@
 2026-12-17 17:53:01|KXBTC15M-26DEC172100-00|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC172100-00,RETEST (1 h no a favor),Up,volvio al nivel roto 45266 y cerro rechazado,57.0,7.0,59.7,60.0,,,20.0,119
 2026-12-17 17:54:51|KXBTC15M-26DEC172100-00|ADELANTO (sombra)|Up,KXBTC15M-26DEC172100-00,ADELANTO (sombra),Up,valor justo 36c vs ask 26c,26.0,5.2,35.9,24.0,,,20.0,9
 2026-12-17 17:55:00|KXBTC15M-26DEC172100-00|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC172100-00,APERTURA: rompe con volumen,Down,cerro 45234 abajo del rango de apertura 45279-45338; volumen 1.38x el promedio,80.0,5.0,77.0,99.9,81.0,1,97.1,122
+2026-12-17 18:01:01|KXBTC15M-26DEC172115-15|SPRING (Wyckoff)|Up,KXBTC15M-26DEC172115-15,SPRING (Wyckoff),Up,rompio el piso 45159 del rango hasta 45135 y volvio a cerrar adentro en 3 vela(s),52.0,14.0,51.5,53.0,,,48.0,59
+2026-12-17 18:02:01|KXBTC15M-26DEC172115-15|INDECISION|Down,KXBTC15M-26DEC172115-15,INDECISION,Down,la siguiente cerro abajo del rango,52.0,13.0,52.2,99.9,75.0,148,99.5,539
+2026-12-17 18:04:01|KXBTC15M-26DEC172115-15|LINEAS ZALO: TRAMPA en minimo|Up,KXBTC15M-26DEC172115-15,LINEAS ZALO: TRAMPA en minimo,Up,cerro pasando la linea minimo 45090 y la siguiente volvio adentro (rango 6.7x; volumen 2.53x),35.0,11.0,30.6,34.0,,,21.0,59
+2026-12-17 18:05:00|KXBTC15M-26DEC172115-15|APERTURA: rompe|Down,KXBTC15M-26DEC172115-15,APERTURA: rompe,Down,cerro 45060 abajo del rango de apertura 45063-45187; volumen 0.68x el promedio,79.0,10.0,78.0,99.9,78.0,1,99.5,360
