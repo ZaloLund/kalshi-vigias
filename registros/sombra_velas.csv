@@ -5312,3 +5312,10 @@
 2026-12-18 14:39:01|KXBTC15M-26DEC181745-45|RETEST (1 h a favor)|Up,KXBTC15M-26DEC181745-45,RETEST (1 h a favor),Up,volvio al nivel roto 45633 y cerro rechazado,23.0,6.0,22.2,99.9,75.0,136,,
 2026-12-18 14:39:30|KXBTC15M-26DEC181745-45|ADELANTO (sombra)|Down,KXBTC15M-26DEC181745-45,ADELANTO (sombra),Down,valor justo 66c vs ask 57c,57.0,5.5,66.5,65.0,,,28.0,91
 2026-12-18 14:41:01|KXBTC15M-26DEC181745-45|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC181745-45,APERTURA: rompe con volumen,Up,cerro 45770 arriba del rango de apertura 45568-45762; volumen 0.86x el promedio,72.0,4.0,50.0,99.9,75.0,16,,
+2026-12-18 14:45:07|KXBTC15M-26DEC181800-00|LINEAS ZALO: RUPTURA en medio|Up,KXBTC15M-26DEC181800-00,LINEAS ZALO: RUPTURA en medio,Up,cerro pasando la linea medio 45847 y la siguiente se sostuvo (rango 10.9x; volumen 1.46x),45.0,14.9,44.5,63.0,,,34.0,54
+2026-12-18 14:45:44|KXBTC15M-26DEC181800-00|ADELANTO (sombra)|Up,KXBTC15M-26DEC181800-00,ADELANTO (sombra),Up,valor justo 47c vs ask 38c,38.0,14.3,46.7,63.0,,,34.0,17
+2026-12-18 14:47:01|KXBTC15M-26DEC181800-00|RETEST (1 h a favor)|Up,KXBTC15M-26DEC181800-00,RETEST (1 h a favor),Up,volvio al nivel roto 45800 y cerro rechazado,58.0,13.0,53.6,58.0,,,51.0,61
+2026-12-18 14:47:01|KXBTC15M-26DEC181800-00|LINEAS ZALO: TRAMPA en medio|Up,KXBTC15M-26DEC181800-00,LINEAS ZALO: TRAMPA en medio,Up,cerro pasando la linea medio 45847 y la siguiente volvio adentro (rango 11.0x; volumen 0.94x),58.0,13.0,53.6,58.0,,,51.0,61
+2026-12-18 14:48:01|KXBTC15M-26DEC181800-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC181800-00,UPTHRUST (Wyckoff),Down,rompio el techo 45898 del rango hasta 45919 y volvio a cerrar adentro en 2 vela(s),49.0,12.0,48.3,99.9,76.0,140,99.8,600
+2026-12-18 14:50:01|KXBTC15M-26DEC181800-00|RECHAZO MECHA|Down,KXBTC15M-26DEC181800-00,RECHAZO MECHA,Down,mecha arriba en 45894; siguiente roja,59.0,10.0,51.8,99.9,76.0,20,99.8,480
+2026-12-18 14:51:01|KXBTC15M-26DEC181800-00|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC181800-00,APERTURA: rompe con volumen,Down,cerro 45760 abajo del rango de apertura 45819-45919; volumen 2.01x el promedio,82.0,9.0,72.3,99.9,81.0,1,99.8,420
