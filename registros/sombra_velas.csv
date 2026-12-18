@@ -5120,3 +5120,7 @@
 2026-12-18 06:33:01|KXBTC15M-26DEC180945-45|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC180945-45,UPTHRUST (Wyckoff),Down,rompio el techo 44363 del rango hasta 44369 y volvio a cerrar adentro en 2 vela(s),38.0,12.0,38.1,50.0,,,37.0,0
 2026-12-18 06:33:01|KXBTC15M-26DEC180945-45|TRAMPA SIGUIENTE|Down,KXBTC15M-26DEC180945-45,TRAMPA SIGUIENTE,Down,cerro afuera de 44300 por 12 y la siguiente adentro,38.0,12.0,38.1,50.0,,,37.0,59
 2026-12-18 06:33:38|KXBTC15M-26DEC180945-45|JAK ZONA (sombra; 1.a visita)|Down,KXBTC15M-26DEC180945-45,JAK ZONA (sombra; 1.a visita),Down,rebote en resistencia 44257 y vela 1 min a favor,47.0,11.4,47.9,50.0,,,37.0,22
+2026-12-18 06:52:28|KXBTC15M-26DEC181000-00|AGOTAMIENTO BANG (obj lejos)|Down,KXBTC15M-26DEC181000-00,AGOTAMIENTO BANG (obj lejos),Down,bang de subida a 45488 ($691; 11.8x); objetivo 44719,20.0,7.5,22.9,99.9,75.0,243,26.0,32
+2026-12-18 06:55:00|KXBTC15M-26DEC181000-00|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC181000-00,APERTURA: rompe con volumen,Down,cerro 44745 abajo del rango de apertura 44829-45488; volumen 1.33x el promedio,45.0,5.0,40.1,99.9,75.0,91,70.0,121
+2026-12-18 06:55:03|KXBTC15M-26DEC181000-00|ADELANTO (sombra)|Up,KXBTC15M-26DEC181000-00,ADELANTO (sombra),Up,valor justo 54c vs ask 46c,46.0,4.9,54.5,55.0,,,47.0,57
+2026-12-18 06:56:01|KXBTC15M-26DEC181000-00|APERTURA: confirmada|Down,KXBTC15M-26DEC181000-00,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 44708; mas alla de 44745,53.0,4.0,48.5,99.9,75.0,30,70.0,61
