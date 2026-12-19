@@ -5453,3 +5453,12 @@
 2026-12-18 20:23:47|KXBTC15M-26DEC182330-30|ADELANTO (sombra)|Down,KXBTC15M-26DEC182330-30,ADELANTO (sombra),Down,valor justo 56c vs ask 47c,47.0,6.2,55.9,99.9,75.0,35,79.0,193
 2026-12-18 20:24:01|KXBTC15M-26DEC182330-30|APERTURA: confirmada|Down,KXBTC15M-26DEC182330-30,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 46961; mas alla de 46970,58.0,6.0,54.8,99.9,75.0,21,79.0,179
 2026-12-18 20:26:00|KXBTC15M-26DEC182330-30|RETEST (1 h a favor)|Up,KXBTC15M-26DEC182330-30,RETEST (1 h a favor),Up,volvio al nivel roto 46900 y cerro rechazado,24.0,4.0,19.9,27.0,,,,
+2026-12-18 20:34:01|KXBTC15M-26DEC182345-45|COMPRESION|Up,KXBTC15M-26DEC182345-45,COMPRESION,Up,4 velas arriba del objetivo 46937 con techo 47000 tocado 3 veces,72.0,11.0,72.5,90.4,75.0,450,36.0,121
+2026-12-18 20:36:02|KXBTC15M-26DEC182345-45|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC182345-45,APERTURA: rompe con volumen,Down,cerro 46909 abajo del rango de apertura 46936-46999; volumen 2.68x el promedio,64.0,9.0,67.4,99.9,76.0,26,67.0,119
+2026-12-18 20:37:01|KXBTC15M-26DEC182345-45|APERTURA: confirmada|Down,KXBTC15M-26DEC182345-45,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 46870; mas alla de 46909,84.0,8.0,82.2,99.9,84.0,1,67.0,59
+2026-12-18 20:38:00|KXBTC15M-26DEC182345-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC182345-45,SPRING (Wyckoff),Up,rompio el piso 46890 del rango hasta 46866 y volvio a cerrar adentro en 2 vela(s),33.0,7.0,28.0,90.4,75.0,210,48.0,60
+2026-12-18 20:38:46|KXBTC15M-26DEC182345-45|ADELANTO (sombra)|Down,KXBTC15M-26DEC182345-45,ADELANTO (sombra),Down,valor justo 67c vs ask 58c,58.0,6.2,66.7,99.9,79.0,293,51.0,14
+2026-12-18 20:39:00|KXBTC15M-26DEC182345-45|COMPRESION|Down,KXBTC15M-26DEC182345-45,COMPRESION,Down,4 velas abajo del objetivo 46937 con piso 46866 tocado 2 veces,52.0,6.0,61.2,99.9,79.0,279,51.0,0
+2026-12-18 20:39:00|KXBTC15M-26DEC182345-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC182345-45,SPRING (Wyckoff),Up,rompio el piso 46890 del rango hasta 46866 y volvio a cerrar adentro en 3 vela(s),49.0,6.0,38.8,90.4,75.0,151,1.5,301
+2026-12-18 20:39:00|KXBTC15M-26DEC182345-45|FVG (hueco)|Down,KXBTC15M-26DEC182345-45,FVG (hueco),Down,volvio al borde 46910 del hueco de $39 (hace 2 velas),52.0,6.0,61.2,99.9,79.0,279,,
+2026-12-18 20:41:01|KXBTC15M-26DEC182345-45|LINEAS ZALO: TRAMPA en medio|Down,KXBTC15M-26DEC182345-45,LINEAS ZALO: TRAMPA en medio,Down,cerro pasando la linea medio 46940 y la siguiente volvio adentro (rango 11.2x; volumen 0.35x),49.0,4.0,48.5,99.9,79.0,158,,
