@@ -5529,3 +5529,11 @@
 2026-12-18 23:07:01|KXBTC15M-26DEC190215-15|TRAMPA (otra)|Down,KXBTC15M-26DEC190215-15,TRAMPA (otra),Down,rompio 47041 por $3 con volumen 0.54x y volvio adentro,47.0,8.0,45.7,48.0,,,33.0,121
 2026-12-18 23:09:02|KXBTC15M-26DEC190215-15|COMPRESION|Up,KXBTC15M-26DEC190215-15,COMPRESION,Up,4 velas arriba del objetivo 47025 con techo 47064 tocado 2 veces,67.0,6.0,69.7,99.9,77.0,86,55.0,59
 2026-12-18 23:10:01|KXBTC15M-26DEC190215-15|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC190215-15,UPTHRUST (Wyckoff),Down,rompio el techo 47048 del rango hasta 47064 y volvio a cerrar adentro en 3 vela(s),45.0,5.0,39.2,45.0,,,6.0,120
+2026-12-18 23:17:00|KXBTC15M-26DEC190230-30|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC190230-30,UPTHRUST (Wyckoff),Down,rompio el techo 47086 del rango hasta 47092 y volvio a cerrar adentro en 2 vela(s),46.0,13.0,44.9,54.0,,,31.0,121
+2026-12-18 23:17:00|KXBTC15M-26DEC190230-30|LINEAS ZALO: TRAMPA en maximo|Down,KXBTC15M-26DEC190230-30,LINEAS ZALO: TRAMPA en maximo,Down,cerro pasando la linea maximo 47086 y la siguiente volvio adentro (rango 9.4x; volumen 0.82x),46.0,13.0,44.9,54.0,,,31.0,121
+2026-12-18 23:17:27|KXBTC15M-26DEC190230-30|ADELANTO (sombra)|Up,KXBTC15M-26DEC190230-30,ADELANTO (sombra),Up,valor justo 66c vs ask 57c,57.0,12.5,65.9,99.9,76.0,46,62.0,215
+2026-12-18 23:18:01|KXBTC15M-26DEC190230-30|PING-PONG|Down,KXBTC15M-26DEC190230-30,PING-PONG,Down,rechazo en el techo 47100 (piso 47000),41.0,12.0,40.2,54.0,,,31.0,60
+2026-12-18 23:19:01|KXBTC15M-26DEC190230-30|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC190230-30,APERTURA: rompe con volumen,Up,cerro 47119 arriba del rango de apertura 47069-47104; volumen 15.07x el promedio,69.0,11.0,72.8,99.9,79.0,157,62.0,120
+2026-12-18 23:21:01|KXBTC15M-26DEC190230-30|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC190230-30,UPTHRUST (Wyckoff),Down,rompio el techo 47104 del rango hasta 47172 y volvio a cerrar adentro en 3 vela(s),38.0,9.0,41.6,54.0,,,,
+2026-12-18 23:26:01|KXBTC15M-26DEC190230-30|RETEST (1 h a favor)|Up,KXBTC15M-26DEC190230-30,RETEST (1 h a favor),Up,volvio al nivel roto 47054 y cerro rechazado,49.0,4.0,46.6,99.9,78.0,78,,
+2026-12-18 23:26:13|KXBTC15M-26DEC190230-30|ADELANTO (sombra)|Down,KXBTC15M-26DEC190230-30,ADELANTO (sombra),Down,valor justo 49c vs ask 41c,41.0,3.8,49.3,48.0,,,,
