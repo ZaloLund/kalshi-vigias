@@ -718,6 +718,7 @@ function Bart-Revisar {
 }
 # 9/12 noche (practica de Zalo): SOPORTE Y RESISTENCIA en sombra; ver tools\zeta_niveles.ps1
 . (Join-Path $PSScriptRoot 'zeta_niveles.ps1')
+. (Join-Path $PSScriptRoot 'zeta_fvg.ps1')   # 18/12: FVG (hueco), en sombra
 . (Join-Path $PSScriptRoot 'zeta_auto.ps1')   # 16/12: INTERRUPTOR
 $script:nivHecho = @{}; $fSN = Join-Path $reg 'sombra_nivel_salida.csv'
 # FILTRO DE TIEMPO (10/12, practica de Zalo): dolares por minuto que faltan al objetivo contra el ritmo (|cambio| medio por minuto, 15 min). Solo se anota.
@@ -749,7 +750,7 @@ function Velas-Sombra([double]$segR, [double]$justoUp, [bool]$todas) {
     # la salida por senal contraria de las entradas de SALIDAS EN SOMBRA se escribe aparte cuando esas se cierran
     foreach ($k in @($script:ssVela.Keys)) { if ($todas -or -not ($script:ss | Where-Object { $_.Clave -eq $k })) { $x = $script:ssVela[$k]; Anotar $fSSV 'clave,contra_c,contra_s' @($k, (F $x[0] '0.0'), (F $x[1] '0')); $script:ssVela.Remove($k) } }
     if ($todas) { return }
-    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar) + @(Spring-Revisar) + @(Nivel-Revisar) + @(Orb-Revisar) + @(Confirmada-Revisar) + @(Soporte-Revisar)
+    $sen = @(Senales-Velas) + @(Bang-Revisar) + @(Rocket-Revisar) + @(Compresion-Revisar) + @(Subidon-Revisar) + @(Apertura-Revisar) + @(Bart-Revisar) + @(Reversion-Revisar) + @(Spring-Revisar) + @(Nivel-Revisar) + @(Orb-Revisar) + @(Confirmada-Revisar) + @(Soporte-Revisar) + @(Fvg-Revisar)
     $script:senTick = $sen   # ESTILO ZALO usa las senales de esta vuelta
     $script:senVivo = @($sen)   # 8/12: Zeta en vivo compra RECHAZO MECHA e INDECISION
     # AGOTAMIENTO BANG activo: entra una vez por ventana mientras dure (20 min), aunque el bang haya sido en la ventana anterior

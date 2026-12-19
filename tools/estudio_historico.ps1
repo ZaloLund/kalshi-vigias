@@ -2,7 +2,8 @@
 # Plata de MENTIRA: no opera, no anota nada en registros. Simula el reloj y el libro minuto a minuto con los precios reales de Kalshi
 # (bajar_kalshi_min.ps1) y junta cada entrada que la sombra hubiera anotado. Sin las senales que viven dentro del minuto (ADELANTO, JAK ZONA).
 # Uso: estudio_historico.ps1 -Kmin k.csv -Velas v.csv -Salida h.csv [-Procesos 10]      (se reparte solo en procesos por dias)
-param([string]$Kmin, [string]$Velas, [string]$Salida, [int]$Procesos = 10, [long]$Desde = 0, [long]$Hasta = 0, [string]$V15 = '', [string]$V60 = '')
+# -Solo Fvg-Revisar: corre una sola funcion de senales (18/12)
+param([string]$Kmin, [string]$Velas, [string]$Salida, [int]$Procesos = 10, [long]$Desde = 0, [long]$Hasta = 0, [string]$V15 = '', [string]$V60 = '', [string]$Solo = '')
 $ErrorActionPreference = 'Stop'; $invH = [Globalization.CultureInfo]::InvariantCulture; [Threading.Thread]::CurrentThread.CurrentCulture = $invH
 if (-not $Hasta) {
     # --- jefe: baja velas de 15 min y 1 h y reparte los dias ---
@@ -19,7 +20,7 @@ if (-not $Hasta) {
     $cor = @($t); while ($true) { $dia = $dia.AddDays(1); $u = ([DateTimeOffset][TimeZoneInfo]::ConvertTimeToUtc($dia, $z)).ToUnixTimeSeconds(); if ($u -ge $c1) { break }; $cor += $u }; $cor += $c1
     $n = $cor.Count - 1; $pp = @(); $q0 = 0
     for ($k = 1; $k -le $Procesos; $k++) { $q1 = [int][Math]::Round($n * $k / $Procesos); if ($q1 -le $q0) { continue }
-        $pp += Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardError "$Salida.$k.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Kmin `"$Kmin`" -Velas `"$Velas`" -Salida `"$Salida.$k`" -Desde $($cor[$q0]) -Hasta $($cor[$q1]) -V15 `"$v15f`" -V60 `"$v60f`""; $q0 = $q1 }
+        $pp += Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardError "$Salida.$k.err" -ArgumentList ("-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Kmin `"$Kmin`" -Velas `"$Velas`" -Salida `"$Salida.$k`" -Desde $($cor[$q0]) -Hasta $($cor[$q1]) -V15 `"$v15f`" -V60 `"$v60f`"" + $(if ($Solo) { " -Solo `"$Solo`"" })); $q0 = $q1 }
     $pp | Wait-Process
     $sw = New-Object IO.StreamWriter($Salida, $false); $sw.WriteLine('t,cierre,ticker,senal,lado,ask,min_rest,gana'); $tot = 0
     for ($k = 1; $k -le $Procesos; $k++) { if (Test-Path "$Salida.$k") { foreach ($l in [IO.File]::ReadLines("$Salida.$k")) { $sw.WriteLine($l); $tot++ } } else { "OJO: el proceso $k no dejo nada" }; $er = Get-Item "$Salida.$k.err" -ErrorAction SilentlyContinue; if ($er -and $er.Length) { "ERROR proceso ${k}:"; Get-Content $er.FullName -TotalCount 5 } }
@@ -29,8 +30,9 @@ if (-not $Hasta) {
 $tmpH = Join-Path ([IO.Path]::GetTempPath()) "zhist_$PID"; [void](New-Item -ItemType Directory -Force "$tmpH\tools", "$tmpH\registros")
 $txt = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'zeta.ps1')); $corte = $txt.IndexOf('# --- vuelta principal ---'); if ($corte -lt 0) { throw 'no encuentro la vuelta principal en zeta.ps1' }
 [IO.File]::WriteAllText("$tmpH\tools\zeta_corta.ps1", $txt.Substring(0, $corte), (New-Object Text.UTF8Encoding $true)); Get-ChildItem $PSScriptRoot -Filter 'zeta_*.ps1' | Copy-Item -Destination "$tmpH\tools"
-$pKmin = $Kmin; $pVelas = $Velas; $pSal = $Salida; $pDes = $Desde; $pHas = $Hasta; $p15 = $V15; $p60 = $V60
+$pKmin = $Kmin; $pVelas = $Velas; $pSal = $Salida; $pDes = $Desde; $pHas = $Hasta; $p15 = $V15; $p60 = $V60; $pSolo = $Solo
 . "$tmpH\tools\zeta_corta.ps1" -SinCelular
+if ($pSolo) { foreach ($fn in 'Senales-Velas', 'Bang-Revisar', 'Rocket-Revisar', 'Compresion-Revisar', 'Subidon-Revisar', 'Apertura-Revisar', 'Bart-Revisar', 'Reversion-Revisar', 'Spring-Revisar', 'Nivel-Revisar', 'Orb-Revisar', 'Confirmada-Revisar', 'Soporte-Revisar', 'Fvg-Revisar') { if ($fn -ne $pSolo) { Set-Item "function:$fn" { } } } }   # 18/12: una sola senal, mas rapido
 function Anotar { }; function Guardar-Banca { }; function Guardar-Abierta { }; function Celular { }
 $script:simT = [datetime]'2026-01-01'
 function Get-Date { param([string]$Format) if ($Format) { $script:simT.ToString($Format, $invH) } else { $script:simT } }
