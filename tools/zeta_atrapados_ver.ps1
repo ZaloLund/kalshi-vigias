@@ -1,6 +1,6 @@
-# zeta_atrapados_ver.ps1 - ATRAPADOS, SOLO DOWN (sombra, sin compras): cuantos casos van y, UNA sola vez con los primeros 100, el veredicto. Solo lee.
-# Antes de los 100 no muestra resultados a proposito, para no decidir antes. Pasa si el neto y la diferencia contra el control son positivos con margen de 95% que no toque cero.
-param([string]$Archivo = '', [int]$Casos = 100)
+# zeta_atrapados_ver.ps1 - ATRAPADOS, SOLO DOWN (sombra, sin compras): cuantos casos van y, UNA sola vez con los primeros 450, el veredicto. Solo lee.
+# Antes de los 450 no muestra resultados a proposito, para no decidir antes. Pasa si el neto y la diferencia contra el control son positivos con margen de 95% que no toque cero. 18/12 17:41: de 100 a 450 con 0 resultados vistos (con 100 el margen era +-9c). No se vuelve a mover.
+param([string]$Archivo = '', [int]$Casos = 450)
 $inv = [Globalization.CultureInfo]::InvariantCulture; if (-not $Archivo) { $Archivo = Join-Path (Split-Path $PSScriptRoot -Parent) 'registros\zeta_atrapados.csv' }
 if (-not (Test-Path $Archivo)) { 'ATRAPADOS, SOLO DOWN (sombra, no compra): todavia sin ventanas.'; return }
 $w = @(Import-Csv $Archivo | Sort-Object { [long]$_.cierre }); $c = @($w | Where-Object { $_.estado -eq 'caso' })
