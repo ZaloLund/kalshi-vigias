@@ -83,6 +83,7 @@ if ($RECARGA -and $Dias -eq 0 -and -not $abierta) { $df = $banca - (50 + $tot); 
 ""; try { & (Join-Path $PSScriptRoot 'zeta_aciertos.ps1') -Dias $Dias -Comparar -Res $res } catch { "ACIERTOS: no se pudo leer ($($_.Exception.Message))" }; ""
 try { & (Join-Path $PSScriptRoot 'zeta_interruptor_ver.ps1') } catch { "INTERRUPTOR: no se pudo leer ($($_.Exception.Message))" }; ""   # 16/12
 try { & (Join-Path $PSScriptRoot 'zeta_promedio_ver.ps1') } catch { "PROMEDIO CASI CERRADO: no se pudo leer ($($_.Exception.Message))" }; ""   # 16/12
+try { & (Join-Path $PSScriptRoot 'zeta_atrapados_ver.ps1') } catch { "ATRAPADOS: no se pudo leer ($($_.Exception.Message))" }; ""   # 18/12
 if (-not $rows.Count) { "Todavia sin operaciones cerradas." }
 ""
 foreach ($g in ($rows | Group-Object Regla | Sort-Object Name)) {
