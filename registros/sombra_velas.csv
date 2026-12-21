@@ -6634,3 +6634,8 @@
 2026-12-20 16:37:00|KXBTC15M-26DEC201945-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC201945-45,SPRING (Wyckoff),Up,rompio el piso 46117 del rango hasta 46086 y volvio a cerrar adentro en 2 vela(s),22.0,8.0,21.4,23.0,,,,
 2026-12-20 16:37:00|KXBTC15M-26DEC201945-45|FVG (hueco)|Down,KXBTC15M-26DEC201945-45,FVG (hueco),Down,volvio al borde 46150 del hueco de $19 (hace 1 velas),79.0,8.0,78.6,99.9,79.0,1,80.0,60
 2026-12-20 16:38:00|KXBTC15M-26DEC201945-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC201945-45,SPRING (Wyckoff),Up,rompio el piso 46117 del rango hasta 46086 y volvio a cerrar adentro en 3 vela(s),20.0,7.0,24.0,23.0,,,,
+2026-12-20 16:45:07|KXBTC15M-26DEC202000-00|RETEST (1 h a favor)|Down,KXBTC15M-26DEC202000-00,RETEST (1 h a favor),Down,volvio al nivel roto 46152 y cerro rechazado,57.0,14.9,56.5,99.9,76.0,412,51.0,114
+2026-12-20 16:47:01|KXBTC15M-26DEC202000-00|SPRING (Wyckoff)|Up,KXBTC15M-26DEC202000-00,SPRING (Wyckoff),Up,rompio el piso 46055 del rango hasta 46050 y volvio a cerrar adentro en 2 vela(s),49.0,13.0,52.1,54.0,,,23.0,299
+2026-12-20 16:47:01|KXBTC15M-26DEC202000-00|TRAMPA (otra)|Up,KXBTC15M-26DEC202000-00,TRAMPA (otra),Up,rompio 46100 por $5 con volumen 0.22x y volvio adentro,49.0,13.0,52.1,54.0,,,23.0,299
+2026-12-20 16:49:01|KXBTC15M-26DEC202000-00|APERTURA: rompe|Up,KXBTC15M-26DEC202000-00,APERTURA: rompe,Up,cerro 46116 arriba del rango de apertura 46050-46113; volumen 0.62x el promedio,52.0,11.0,54.7,54.0,,,23.0,179
+2026-12-20 16:50:06|KXBTC15M-26DEC202000-00|ADELANTO (sombra)|Down,KXBTC15M-26DEC202000-00,ADELANTO (sombra),Down,valor justo 64c vs ask 56c,56.0,9.9,64.3,99.9,76.0,113,99.2,414
