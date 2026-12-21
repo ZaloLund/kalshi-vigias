@@ -6795,3 +6795,11 @@
 2026-12-20 22:54:02|KXBTC15M-26DEC210200-00|SPRING (Wyckoff)|Up,KXBTC15M-26DEC210200-00,SPRING (Wyckoff),Up,rompio el piso 45807 del rango hasta 45787 y volvio a cerrar adentro en 2 vela(s),35.0,6.0,31.3,96.6,77.0,220,86.0,240
 2026-12-20 22:56:00|KXBTC15M-26DEC210200-00|SPRING (Wyckoff)|Up,KXBTC15M-26DEC210200-00,SPRING (Wyckoff),Up,rompio el piso 45791 del rango hasta 45787 y volvio a cerrar adentro en 3 vela(s),47.0,4.0,48.8,96.6,77.0,101,86.0,121
 2026-12-20 22:56:56|KXBTC15M-26DEC210200-00|ADELANTO (sombra)|Down,KXBTC15M-26DEC210200-00,ADELANTO (sombra),Down,valor justo 51c vs ask 43c,43.0,3.1,51.3,99.9,83.0,125,13.0,66
+2026-12-20 23:04:00|KXBTC15M-26DEC210215-15|COMPRESION|Up,KXBTC15M-26DEC210215-15,COMPRESION,Up,4 velas arriba del objetivo 45827 con techo 45866 tocado 3 veces,55.0,11.0,52.9,55.0,,,37.0,180
+2026-12-20 23:06:00|KXBTC15M-26DEC210215-15|LINEAS ZALO: TRAMPA en medio|Up,KXBTC15M-26DEC210215-15,LINEAS ZALO: TRAMPA en medio,Up,cerro pasando la linea medio 45825 y la siguiente volvio adentro (rango 11.2x; volumen 0.34x),51.0,9.0,49.8,55.0,,,37.0,60
+2026-12-20 23:07:01|KXBTC15M-26DEC210215-15|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC210215-15,APERTURA: rompe con volumen,Down,cerro 45808 abajo del rango de apertura 45811-45866; volumen 2.61x el promedio,63.0,8.0,62.2,99.9,75.0,173,,
+2026-12-20 23:07:38|KXBTC15M-26DEC210215-15|ADELANTO (sombra)|Down,KXBTC15M-26DEC210215-15,ADELANTO (sombra),Down,valor justo 65c vs ask 54c,54.0,7.4,64.8,99.9,75.0,136,,
+2026-12-20 23:08:01|KXBTC15M-26DEC210215-15|DOBLE PISO|Up,KXBTC15M-26DEC210215-15,DOBLE PISO,Up,segundo toque en 45796 (antes 45787),42.0,7.0,42.3,55.0,,,11.0,239
+2026-12-20 23:08:01|KXBTC15M-26DEC210215-15|LINEAS ZALO: RUPTURA en medio|Down,KXBTC15M-26DEC210215-15,LINEAS ZALO: RUPTURA en medio,Down,cerro pasando la linea medio 45825 y la siguiente se sostuvo (rango 11.2x; volumen 2.61x),59.0,7.0,57.7,99.9,75.0,113,,
+2026-12-20 23:15:17|KXBTC15M-26DEC210230-30|RETEST (1 h a favor)|Down,KXBTC15M-26DEC210230-30,RETEST (1 h a favor),Down,volvio al nivel roto 45800 y cerro rechazado,54.0,14.7,53.5,52.0,,,22.0,164
+2026-12-20 23:19:01|KXBTC15M-26DEC210230-30|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC210230-30,APERTURA: rompe con volumen,Up,cerro 45865 arriba del rango de apertura 45787-45860; volumen 1.31x el promedio,78.0,11.0,82.1,77.0,77.0,1,,
