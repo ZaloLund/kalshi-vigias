@@ -7191,3 +7191,12 @@
 2026-12-21 13:24:19|KXBTC15M-26DEC211630-30|ADELANTO (sombra)|Up,KXBTC15M-26DEC211630-30,ADELANTO (sombra),Up,valor justo 48c vs ask 40c,40.0,5.7,48.1,39.0,,,19.0,102
 2026-12-21 13:25:02|KXBTC15M-26DEC211630-30|APERTURA: rompe sin volumen|Up,KXBTC15M-26DEC211630-30,APERTURA: rompe sin volumen,Up,cerro 44832 abajo del rango de apertura 44839-44900; volumen 0.33x el promedio,26.0,5.0,36.4,34.0,,,19.0,60
 2026-12-21 13:26:01|KXBTC15M-26DEC211630-30|APERTURA: confirmada|Down,KXBTC15M-26DEC211630-30,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 44824; mas alla de 44832,81.0,4.0,75.1,99.9,81.0,1,98.1,119
+2026-12-21 13:31:01|KXBTC15M-26DEC211645-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC211645-45,SPRING (Wyckoff),Up,rompio el piso 44775 del rango hasta 44767 y volvio a cerrar adentro en 2 vela(s),49.0,14.0,48.7,73.0,,,,
+2026-12-21 13:31:01|KXBTC15M-26DEC211645-45|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC211645-45,RETEST (1 h no a favor),Up,volvio al nivel roto 44762 y cerro rechazado,49.0,14.0,48.7,73.0,,,,
+2026-12-21 13:32:01|KXBTC15M-26DEC211645-45|RETEST (1 h a favor)|Down,KXBTC15M-26DEC211645-45,RETEST (1 h a favor),Down,volvio al nivel roto 44800 y cerro rechazado,54.0,13.0,52.4,99.9,75.0,281,45.0,59
+2026-12-21 13:33:01|KXBTC15M-26DEC211645-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC211645-45,SPRING (Wyckoff),Up,rompio el piso 44767 del rango hasta 44761 y volvio a cerrar adentro en 2 vela(s),55.0,12.0,52.7,73.0,,,,
+2026-12-21 13:34:01|KXBTC15M-26DEC211645-45|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC211645-45,APERTURA: rompe con volumen,Up,cerro 44815 arriba del rango de apertura 44761-44797; volumen 0.83x el promedio,66.0,11.0,63.7,73.0,,,,
+2026-12-21 13:34:01|KXBTC15M-26DEC211645-45|FVG (hueco)|Down,KXBTC15M-26DEC211645-45,FVG (hueco),Down,volvio al borde 44808 del hueco de $10 (hace 6 velas),35.0,11.0,36.3,99.9,75.0,161,44.0,60
+2026-12-21 13:35:02|KXBTC15M-26DEC211645-45|COMPRESION|Up,KXBTC15M-26DEC211645-45,COMPRESION,Up,4 velas arriba del objetivo 44786 con techo 44825 tocado 2 veces,56.0,10.0,56.3,73.0,,,,
+2026-12-21 13:35:03|KXBTC15M-26DEC211645-45|ADELANTO (sombra)|Up,KXBTC15M-26DEC211645-45,ADELANTO (sombra),Up,valor justo 56c vs ask 48c,48.0,9.9,56.4,73.0,,,,
+2026-12-21 13:37:01|KXBTC15M-26DEC211645-45|VOLUMEN CANSADO|Up,KXBTC15M-26DEC211645-45,VOLUMEN CANSADO,Up,3 rojas con volumen bajando,31.0,8.0,29.4,73.0,,,,
