@@ -18942,3 +18942,4 @@ hora_utc,btc,sugerencia,confianza,puntaje,ventana_inicio_utc,ventana_apertura,di
 2026-12-22T17:50:00Z,45104.96,esperar,50,2.17,2026-12-22T17:45:00Z,45016.68,0.196,5,up,down,neutral,up,rango,,,,0.55,,resistencia_ya_tocada,,tend1h(+1.0); tend15m(-1.0); tend1m(+0.5); vs_apertura_ventana(+1.7)
 2026-12-22T17:51:00Z,45114.43,esperar,50,2.3,2026-12-22T17:45:00Z,45016.68,0.217,6,up,down,neutral,up,rango,,,,0.55,,resistencia_ya_tocada,,tend1h(+1.0); tend15m(-1.0); tend1m(+0.5); vs_apertura_ventana(+1.8)
 2026-12-22T17:52:00Z,45134.38,esperar,50,2.43,2026-12-22T17:45:00Z,45016.68,0.261,7,up,down,neutral,up,rango,,,,0.55,,soporte_ya_tocada,,tend1h(+1.0); tend15m(-1.0); tend1m(+0.5); vs_apertura_ventana(+1.9)
+2026-12-22T17:53:00Z,45115.08,esperar,50,2.57,2026-12-22T17:45:00Z,45016.68,0.219,8,up,down,neutral,up,rango,,,,0.55,,resistencia_ya_tocada,,tend1h(+1.0); tend15m(-1.0); tend1m(+0.5); vs_apertura_ventana(+2.1)
