@@ -7287,3 +7287,13 @@
 2026-12-21 16:36:01|KXBTC15M-26DEC211945-45|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC211945-45,APERTURA: rompe con volumen,Down,cerro 44981 abajo del rango de apertura 44990-45122; volumen 2.39x el promedio,70.0,9.0,73.0,69.0,,,,
 2026-12-21 16:36:01|KXBTC15M-26DEC211945-45|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC211945-45,RETEST (1 h no a favor),Up,volvio al nivel roto 44964 y cerro rechazado,31.0,9.0,27.0,36.0,,,,
 2026-12-21 16:41:22|KXBTC15M-26DEC211945-45|APERTURA: rompe sin volumen|Up,KXBTC15M-26DEC211945-45,APERTURA: rompe sin volumen,Up,cerro 44920 abajo del rango de apertura 44990-45122; volumen 0.38x el promedio,12.0,3.6,11.5,99.9,82.0,155,,
+2026-12-21 16:45:05|KXBTC15M-26DEC212000-00|RETEST (1 h no a favor)|Down,KXBTC15M-26DEC212000-00,RETEST (1 h no a favor),Down,volvio al nivel roto 45049 y cerro rechazado,56.0,14.9,55.5,99.9,75.0,66,42.0,357
+2026-12-21 16:45:05|KXBTC15M-26DEC212000-00|LINEAS ZALO: RUPTURA en medio|Up,KXBTC15M-26DEC212000-00,LINEAS ZALO: RUPTURA en medio,Up,cerro pasando la linea medio 45013 y la siguiente se sostuvo (rango 7.4x; volumen 4.95x),45.0,14.9,44.5,76.0,75.0,395,41.0,237
+2026-12-21 16:48:02|KXBTC15M-26DEC212000-00|TRAMPA (otra)|Up,KXBTC15M-26DEC212000-00,TRAMPA (otra),Up,rompio 44959 por $13 con volumen 0.78x y volvio adentro,30.0,12.0,31.6,76.0,75.0,218,41.0,59
+2026-12-21 16:48:40|KXBTC15M-26DEC212000-00|ADELANTO (sombra)|Up,KXBTC15M-26DEC212000-00,ADELANTO (sombra),Up,valor justo 43c vs ask 34c,34.0,11.3,43.0,76.0,75.0,179,41.0,21
+2026-12-21 16:49:01|KXBTC15M-26DEC212000-00|COMPRESION|Down,KXBTC15M-26DEC212000-00,COMPRESION,Down,4 velas abajo del objetivo 45027 con piso 44944 tocado 2 veces,59.0,11.0,56.4,99.9,75.0,416,42.0,120
+2026-12-21 16:51:01|KXBTC15M-26DEC212000-00|APERTURA: rompe|Up,KXBTC15M-26DEC212000-00,APERTURA: rompe,Up,cerro 45043 arriba del rango de apertura 44944-45027; volumen 0.58x el promedio,58.0,9.0,57.4,76.0,75.0,38,,
+2026-12-21 16:51:01|KXBTC15M-26DEC212000-00|NIVEL OBVIO: redondo $500|Up,KXBTC15M-26DEC212000-00,NIVEL OBVIO: redondo $500,Up,toco 45000 desde arriba y cerro rebotando en 45043,58.0,9.0,57.4,76.0,75.0,38,,
+2026-12-21 16:52:01|KXBTC15M-26DEC212000-00|APERTURA: confirmada|Up,KXBTC15M-26DEC212000-00,APERTURA: confirmada,Up,la vela siguiente a la ruptura cerro en 45084; mas alla de 45043,74.0,8.0,75.0,68.0,,,,
+2026-12-21 16:54:00|KXBTC15M-26DEC212000-00|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC212000-00,RETEST (1 h no a favor),Up,volvio al nivel roto 45032 y cerro rechazado,51.0,6.0,53.0,57.0,,,,
+2026-12-21 16:56:01|KXBTC15M-26DEC212000-00|NIVEL CUALQUIERA (control)|Up,KXBTC15M-26DEC212000-00,NIVEL CUALQUIERA (control),Up,toco 45000 desde arriba y cerro rebotando en 45008,22.0,4.0,27.3,33.0,,,,
