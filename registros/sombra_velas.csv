@@ -9071,3 +9071,5 @@
 2026-12-24 13:36:01|KXBTC15M-26DEC241645-45|COMPRESION + RUPTURA|Down,KXBTC15M-26DEC241645-45,COMPRESION + RUPTURA,Down,cerro 48423 rompiendo el piso 48441 (objetivo 48482),76.0,9.0,76.8,99.9,75.0,12,,
 2026-12-24 13:36:01|KXBTC15M-26DEC241645-45|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC241645-45,APERTURA: rompe con volumen,Down,cerro 48423 abajo del rango de apertura 48429-48476; volumen 1.03x el promedio,76.0,9.0,76.8,99.9,75.0,12,,
 2026-12-24 13:37:00|KXBTC15M-26DEC241645-45|APERTURA: confirmada|Down,KXBTC15M-26DEC241645-45,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 48422; mas alla de 48423,78.0,8.0,78.4,99.9,77.0,1,,
+2026-12-24 13:51:01|KXBTC15M-26DEC241700-00|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC241700-00,APERTURA: rompe con volumen,Down,cerro 48437 abajo del rango de apertura 48446-48516; volumen 1.67x el promedio,54.0,9.0,48.7,57.0,,,7.9,120
+2026-12-24 13:51:31|KXBTC15M-26DEC241700-00|ADELANTO (sombra)|Down,KXBTC15M-26DEC241700-00,ADELANTO (sombra),Down,valor justo 48c vs ask 32c; fuerte,32.0,8.5,48.3,30.0,,,7.9,90
