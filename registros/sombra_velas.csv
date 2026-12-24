@@ -8742,3 +8742,7 @@
 2026-12-23 22:38:01|KXBTC15M-26DEC240145-45|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC240145-45,APERTURA: rompe con volumen,Down,cerro 47726 abajo del rango de apertura 47769-47832; volumen 1.75x el promedio,80.0,7.0,75.2,99.9,77.0,1,60.0,60
 2026-12-23 22:39:01|KXBTC15M-26DEC240145-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC240145-45,SPRING (Wyckoff),Up,rompio el piso 47732 del rango hasta 47715 y volvio a cerrar adentro en 2 vela(s),40.0,6.0,40.6,48.0,,,9.8,241
 2026-12-23 22:40:02|KXBTC15M-26DEC240145-45|SPRING (Wyckoff)|Up,KXBTC15M-26DEC240145-45,SPRING (Wyckoff),Up,rompio el piso 47732 del rango hasta 47715 y volvio a cerrar adentro en 3 vela(s),41.0,5.0,39.8,44.0,,,9.8,179
+2026-12-23 22:45:03|KXBTC15M-26DEC240200-00|ADELANTO (sombra)|Down,KXBTC15M-26DEC240200-00,ADELANTO (sombra),Down,valor justo 71c vs ask 54c; fuerte,54.0,14.9,71.3,99.9,75.0,81,92.9,239
+2026-12-23 22:46:25|KXBTC15M-26DEC240200-00|ADELANTO (sombra)|Up,KXBTC15M-26DEC240200-00,ADELANTO (sombra),Up,valor justo 31c vs ask 23c,23.0,13.6,31.2,21.0,,,3.4,216
+2026-12-23 23:03:01|KXBTC15M-26DEC240215-15|FVG (hueco)|Down,KXBTC15M-26DEC240215-15,FVG (hueco),Down,volvio al borde 47623 del hueco de $105 (hace 15 velas),24.0,12.0,21.0,29.0,,,13.0,180
+2026-12-23 23:05:01|KXBTC15M-26DEC240215-15|RECHAZO MECHA|Down,KXBTC15M-26DEC240215-15,RECHAZO MECHA,Down,mecha arriba en 47678; siguiente roja,29.0,10.0,28.9,29.0,,,13.0,60
