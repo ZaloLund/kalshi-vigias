@@ -9126,3 +9126,10 @@
 2026-12-24 16:37:01|KXBTC15M-26DEC241945-45|LINEAS ZALO: RUPTURA en medio|Down,KXBTC15M-26DEC241945-45,LINEAS ZALO: RUPTURA en medio,Down,cerro pasando la linea medio 49214 y la siguiente se sostuvo (rango 8.3x; volumen 0.79x),32.0,8.0,35.0,62.0,,,25.0,120
 2026-12-24 16:39:00|KXBTC15M-26DEC241945-45|REVERSION DE PICO|Down,KXBTC15M-26DEC241945-45,REVERSION DE PICO,Down,pico de +0.22% en 1 min sin confirmar en 5 min,26.0,6.0,28.9,62.0,,,25.0,0
 2026-12-24 16:39:56|KXBTC15M-26DEC241945-45|ADELANTO (sombra)|Up,KXBTC15M-26DEC241945-45,ADELANTO (sombra),Up,valor justo 61c vs ask 47c; fuerte,47.0,5.1,60.5,99.9,77.0,52,99.9,246
+2026-12-24 16:48:01|KXBTC15M-26DEC242000-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC242000-00,UPTHRUST (Wyckoff),Down,rompio el techo 49310 del rango hasta 49340 y volvio a cerrar adentro en 2 vela(s),35.0,12.0,35.5,51.0,,,17.0,59
+2026-12-24 16:48:01|KXBTC15M-26DEC242000-00|TRAMPA SIGUIENTE|Down,KXBTC15M-26DEC242000-00,TRAMPA SIGUIENTE,Down,cerro afuera de 49323 por 12 y la siguiente adentro,35.0,12.0,35.5,51.0,,,17.0,59
+2026-12-24 16:48:01|KXBTC15M-26DEC242000-00|LINEAS ZALO: TRAMPA en maximo|Down,KXBTC15M-26DEC242000-00,LINEAS ZALO: TRAMPA en maximo,Down,cerro pasando la linea maximo 49328 y la siguiente volvio adentro (rango 8.1x; volumen 1.34x),35.0,12.0,35.5,51.0,,,17.0,59
+2026-12-24 16:49:00|KXBTC15M-26DEC242000-00|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC242000-00,APERTURA: rompe con volumen,Up,cerro 49370 arriba del rango de apertura 49251-49340; volumen 2.26x el promedio,83.0,11.0,83.6,99.9,81.0,1,72.0,121
+2026-12-24 16:49:00|KXBTC15M-26DEC242000-00|FVG (hueco)|Up,KXBTC15M-26DEC242000-00,FVG (hueco),Up,volvio al borde 49306 del hueco de $20 (hace 1 velas),83.0,11.0,83.6,99.9,81.0,1,72.0,121
+2026-12-24 16:51:01|KXBTC15M-26DEC242000-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC242000-00,UPTHRUST (Wyckoff),Down,rompio el techo 49340 del rango hasta 49391 y volvio a cerrar adentro en 3 vela(s),28.0,9.0,23.8,51.0,,,10.0,180
+2026-12-24 16:56:21|KXBTC15M-26DEC242000-00|ADELANTO (sombra)|Up,KXBTC15M-26DEC242000-00,ADELANTO (sombra),Up,valor justo 75c vs ask 66c,66.0,3.6,74.9,99.9,76.0,37,,
