@@ -10259,3 +10259,11 @@
 2026-12-26 12:05:01|KXBTC15M-26DEC261515-15|COMPRESION|Down,KXBTC15M-26DEC261515-15,COMPRESION,Down,4 velas abajo del objetivo 49461 con piso 49402 tocado 2 veces,77.0,10.0,78.4,99.9,76.0,1,97.0,240
 2026-12-26 12:06:28|KXBTC15M-26DEC261515-15|ADELANTO (sombra)|Down,KXBTC15M-26DEC261515-15,ADELANTO (sombra),Down,valor justo 81c vs ask 73c,73.0,8.5,81.1,99.9,75.0,5,97.0,153
 2026-12-26 12:06:44|KXBTC15M-26DEC261515-15|ADELANTO (sombra)|Up,KXBTC15M-26DEC261515-15,ADELANTO (sombra),Up,valor justo 28c vs ask 20c,20.0,8.3,28.5,27.0,,,24.0,16
+2026-12-26 12:15:37|KXBTC15M-26DEC261530-30|SPRING (Wyckoff)|Up,KXBTC15M-26DEC261530-30,SPRING (Wyckoff),Up,rompio el piso 49344 del rango hasta 49280 y volvio a cerrar adentro en 2 vela(s),50.0,14.4,49.5,66.0,,,,
+2026-12-26 12:15:37|KXBTC15M-26DEC261530-30|LINEAS ZALO: TRAMPA en minimo|Up,KXBTC15M-26DEC261530-30,LINEAS ZALO: TRAMPA en minimo,Up,cerro pasando la linea minimo 49344 y la siguiente volvio adentro (rango 10.5x; volumen 2.17x),50.0,14.4,49.5,66.0,,,,
+2026-12-26 12:16:02|KXBTC15M-26DEC261530-30|TRAMPA (otra)|Down,KXBTC15M-26DEC261530-30,TRAMPA (otra),Down,rompio 49343 por $5 con volumen 0.55x y volvio adentro,47.0,14.0,46.5,57.0,,,,
+2026-12-26 12:19:07|KXBTC15M-26DEC261530-30|ADELANTO (sombra)|Down,KXBTC15M-26DEC261530-30,ADELANTO (sombra),Down,valor justo 58c vs ask 49c,49.0,10.9,57.5,50.0,,,,
+2026-12-26 12:20:01|KXBTC15M-26DEC261530-30|TRAMPA (ruptura contra 1 h)|Up,KXBTC15M-26DEC261530-30,TRAMPA (ruptura contra 1 h),Up,rompio 49327 por $0 con volumen 0.64x y volvio adentro,59.0,10.0,59.6,66.0,,,,
+2026-12-26 12:20:39|KXBTC15M-26DEC261530-30|ADELANTO (sombra)|Up,KXBTC15M-26DEC261530-30,ADELANTO (sombra),Up,valor justo 61c vs ask 50c,50.0,9.3,60.8,64.0,,,,
+2026-12-26 12:21:01|KXBTC15M-26DEC261530-30|RETEST (1 h no a favor)|Down,KXBTC15M-26DEC261530-30,RETEST (1 h no a favor),Down,volvio al nivel roto 49348 y cerro rechazado,39.0,9.0,37.8,48.0,,,,
+2026-12-26 12:21:01|KXBTC15M-26DEC261530-30|FVG (hueco)|Down,KXBTC15M-26DEC261530-30,FVG (hueco),Down,volvio al borde 49356 del hueco de $20 (hace 7 velas),39.0,9.0,37.8,48.0,,,,
