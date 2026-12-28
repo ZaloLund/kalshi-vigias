@@ -11106,3 +11106,7 @@
 2026-12-27 17:33:01|KXBTC15M-26DEC272045-45|VOLUMEN CANSADO|Up,KXBTC15M-26DEC272045-45,VOLUMEN CANSADO,Up,3 rojas con volumen bajando,47.0,12.0,44.1,58.0,,,22.0,60
 2026-12-27 17:34:01|KXBTC15M-26DEC272045-45|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC272045-45,APERTURA: rompe con volumen,Down,cerro 48858 abajo del rango de apertura 48927-49025; volumen 18.06x el promedio,78.0,11.0,88.3,99.9,77.0,1,,
 2026-12-27 17:35:00|KXBTC15M-26DEC272045-45|APERTURA: confirmada|Down,KXBTC15M-26DEC272045-45,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 48841; mas alla de 48858,83.0,10.0,91.0,99.9,82.0,1,,
+2026-12-27 17:49:02|KXBTC15M-26DEC272100-00|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC272100-00,APERTURA: rompe con volumen,Down,cerro 48789 abajo del rango de apertura 48849-48940; volumen 8.84x el promedio,83.0,11.0,82.8,99.9,82.0,1,80.0,60
+2026-12-27 17:50:02|KXBTC15M-26DEC272100-00|APERTURA: confirmada|Down,KXBTC15M-26DEC272100-00,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 48738; mas alla de 48789,81.0,10.0,76.3,99.9,77.0,1,80.0,0
+2026-12-27 17:50:02|KXBTC15M-26DEC272100-00|AGOTAMIENTO BANG (obj lejos)|Up,KXBTC15M-26DEC272100-00,AGOTAMIENTO BANG (obj lejos),Up,bang de bajada a 48590 ($356; 7.6x); objetivo 48932,20.0,10.0,23.7,22.0,,,6.4,239
+2026-12-27 17:51:01|KXBTC15M-26DEC272100-00|FVG (hueco)|Down,KXBTC15M-26DEC272100-00,FVG (hueco),Down,volvio al borde 48806 del hueco de $43 (hace 1 velas),88.0,9.0,86.6,99.9,87.0,1,,
