@@ -11213,3 +11213,10 @@
 2026-12-27 22:33:01|KXBTC15M-26DEC280145-45|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC280145-45,RETEST (1 h no a favor),Up,volvio al nivel roto 48331 y cerro rechazado,36.0,12.0,37.7,47.0,,,45.0,59
 2026-12-27 22:34:01|KXBTC15M-26DEC280145-45|COMPRESION|Down,KXBTC15M-26DEC280145-45,COMPRESION,Down,4 velas abajo del objetivo 48370 con piso 48342 tocado 4 veces,55.0,11.0,58.5,99.9,76.0,78,94.4,241
 2026-12-27 22:39:01|KXBTC15M-26DEC280145-45|FVG (hueco)|Down,KXBTC15M-26DEC280145-45,FVG (hueco),Down,volvio al borde 48283 del hueco de $56 (hace 2 velas),94.3,6.0,93.3,99.9,93.8,1,98.7,179
+2026-12-27 22:45:11|KXBTC15M-26DEC280200-00|RETEST (1 h a favor)|Down,KXBTC15M-26DEC280200-00,RETEST (1 h a favor),Down,volvio al nivel roto 48268 y cerro rechazado,50.0,14.8,49.5,57.0,,,30.0,50
+2026-12-27 22:45:11|KXBTC15M-26DEC280200-00|LINEAS ZALO: RUPTURA en minimo|Down,KXBTC15M-26DEC280200-00,LINEAS ZALO: RUPTURA en minimo,Down,cerro pasando la linea minimo 48237 y la siguiente se sostuvo (rango 7.8x; volumen 19.05x),50.0,14.8,49.5,57.0,,,30.0,50
+2026-12-27 22:45:11|KXBTC15M-26DEC280200-00|FVG (hueco)|Down,KXBTC15M-26DEC280200-00,FVG (hueco),Down,volvio al borde 48237 del hueco de $16 (hace 1 velas),50.0,14.8,49.5,57.0,,,30.0,50
+2026-12-27 22:47:02|KXBTC15M-26DEC280200-00|VOLUMEN CANSADO|Down,KXBTC15M-26DEC280200-00,VOLUMEN CANSADO,Down,3 verdes con volumen bajando,25.0,13.0,19.2,26.0,,,20.0,120
+2026-12-27 23:00:41|KXBTC15M-26DEC280215-15|NIVEL OBVIO: EMA 200|Down,KXBTC15M-26DEC280215-15,NIVEL OBVIO: EMA 200,Down,toco 48360 desde abajo y cerro rebotando en 48349,25.0,14.3,24.5,47.0,,,,
+2026-12-27 23:03:01|KXBTC15M-26DEC280215-15|LINEAS ZALO: TRAMPA en maximo|Down,KXBTC15M-26DEC280215-15,LINEAS ZALO: TRAMPA en maximo,Down,cerro pasando la linea maximo 48433 y la siguiente volvio adentro (rango 13.2x; volumen 0.44x),40.0,12.0,41.4,47.0,,,,
+2026-12-27 23:03:01|KXBTC15M-26DEC280215-15|FVG (hueco)|Up,KXBTC15M-26DEC280215-15,FVG (hueco),Up,volvio al borde 48409 del hueco de $54 (hace 1 velas),61.0,12.0,58.6,62.0,,,,
