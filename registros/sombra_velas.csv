@@ -11778,3 +11778,10 @@
 2026-12-28 19:45:04|KXBTC15M-26DEC282300-00|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC282300-00,UPTHRUST (Wyckoff),Down,rompio el techo 49133 del rango hasta 49165 y volvio a cerrar adentro en 2 vela(s),60.0,14.9,59.5,99.9,75.0,70,,
 2026-12-28 19:45:04|KXBTC15M-26DEC282300-00|LINEAS ZALO: TRAMPA en maximo|Down,KXBTC15M-26DEC282300-00,LINEAS ZALO: TRAMPA en maximo,Down,cerro pasando la linea maximo 49133 y la siguiente volvio adentro (rango 11.4x; volumen 2.10x),60.0,14.9,59.5,99.9,75.0,70,,
 2026-12-28 19:46:00|KXBTC15M-26DEC282300-00|FVG (hueco)|Up,KXBTC15M-26DEC282300-00,FVG (hueco),Up,volvio al borde 49085 del hueco de $40 (hace 3 velas),28.0,14.0,26.5,32.0,,,14.0,182
+2026-12-28 20:02:01|KXBTC15M-26DEC282315-15|RETEST (1 h a favor)|Up,KXBTC15M-26DEC282315-15,RETEST (1 h a favor),Up,volvio al nivel roto 49051 y cerro rechazado,44.0,13.0,42.7,99.9,75.0,174,98.2,600
+2026-12-28 20:02:35|KXBTC15M-26DEC282315-15|JAK ZONA (sombra; 2.a+ visita)|Up,KXBTC15M-26DEC282315-15,JAK ZONA (sombra; 2.a+ visita),Up,rebote en soporte 49053 y vela 1 min a favor,48.0,12.4,46.6,99.9,75.0,139,98.2,565
+2026-12-28 20:03:24|KXBTC15M-26DEC282315-15|ADELANTO (sombra)|Down,KXBTC15M-26DEC282315-15,ADELANTO (sombra),Down,valor justo 48c vs ask 31c; fuerte,31.0,11.6,47.8,36.0,,,25.0,36
+2026-12-28 20:03:25|KXBTC15M-26DEC282315-15|ADELANTO (sombra)|Up,KXBTC15M-26DEC282315-15,ADELANTO (sombra),Up,valor justo 84c vs ask 72c,72.0,11.6,83.8,99.9,75.0,90,98.2,516
+2026-12-28 20:04:00|KXBTC15M-26DEC282315-15|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC282315-15,APERTURA: rompe con volumen,Up,cerro 49144 arriba del rango de apertura 49052-49092; volumen 1.98x el promedio,75.0,11.0,79.9,99.9,75.0,54,98.2,481
+2026-12-28 20:05:01|KXBTC15M-26DEC282315-15|APERTURA: confirmada|Up,KXBTC15M-26DEC282315-15,APERTURA: confirmada,Up,la vela siguiente a la ruptura cerro en 49147; mas alla de 49144,73.0,10.0,76.4,99.9,75.0,4,98.2,420
+2026-12-28 20:07:01|KXBTC15M-26DEC282315-15|COMPRESION|Up,KXBTC15M-26DEC282315-15,COMPRESION,Up,4 velas arriba del objetivo 49084 con techo 49150 tocado 4 veces,78.0,8.0,79.4,99.9,78.0,1,98.2,300
