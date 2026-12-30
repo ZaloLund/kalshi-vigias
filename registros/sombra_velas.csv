@@ -12806,3 +12806,7 @@
 2026-12-30 09:09:34|KXBTC15M-26DEC301215-15|ADELANTO (sombra)|Up,KXBTC15M-26DEC301215-15,ADELANTO (sombra),Up,valor justo 39c vs ask 30c,30.0,5.4,38.6,99.9,77.0,148,35.0,25
 2026-12-30 09:10:41|KXBTC15M-26DEC301215-15|ADELANTO (sombra)|Down,KXBTC15M-26DEC301215-15,ADELANTO (sombra),Down,valor justo 45c vs ask 36c,36.0,4.3,44.6,70.0,,,39.0,19
 2026-12-30 09:11:00|KXBTC15M-26DEC301215-15|APERTURA: rompe con volumen|Up,KXBTC15M-26DEC301215-15,APERTURA: rompe con volumen,Up,cerro 48657 arriba del rango de apertura 48550-48642; volumen 3.21x el promedio,61.0,4.0,56.0,99.9,77.0,62,,
+2026-12-30 09:17:00|KXBTC15M-26DEC301230-30|RETEST (1 h no a favor)|Down,KXBTC15M-26DEC301230-30,RETEST (1 h no a favor),Down,volvio al nivel roto 48700 y cerro rechazado,35.0,13.0,37.4,99.9,75.0,177,,
+2026-12-30 09:19:00|KXBTC15M-26DEC301230-30|APERTURA: rompe con volumen|Down,KXBTC15M-26DEC301230-30,APERTURA: rompe con volumen,Down,cerro 48630 abajo del rango de apertura 48634-48699; volumen 1.52x el promedio,61.0,11.0,58.6,99.9,75.0,57,,
+2026-12-30 09:19:00|KXBTC15M-26DEC301230-30|RETEST (1 h no a favor)|Up,KXBTC15M-26DEC301230-30,RETEST (1 h no a favor),Up,volvio al nivel roto 48600 y cerro rechazado,40.0,11.0,41.4,47.0,,,24.0,60
+2026-12-30 09:20:01|KXBTC15M-26DEC301230-30|APERTURA: confirmada|Down,KXBTC15M-26DEC301230-30,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 48578; mas alla de 48630,76.0,10.0,77.9,99.9,75.0,1,,
