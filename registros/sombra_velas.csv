@@ -13421,3 +13421,11 @@
 2026-12-31 12:47:01|KXBTC15M-26DEC311600-00|SPRING (Wyckoff)|Up,KXBTC15M-26DEC311600-00,SPRING (Wyckoff),Up,rompio el piso 49166 del rango hasta 49152 y volvio a cerrar adentro en 2 vela(s),42.0,13.0,41.5,47.0,,,12.0,240
 2026-12-31 12:48:01|KXBTC15M-26DEC311600-00|FVG (hueco)|Down,KXBTC15M-26DEC311600-00,FVG (hueco),Down,volvio al borde 49175 del hueco de $7 (hace 1 velas),66.0,12.0,63.0,99.9,76.0,36,77.0,120
 2026-12-31 12:50:01|KXBTC15M-26DEC311600-00|APERTURA: rompe sin volumen|Up,KXBTC15M-26DEC311600-00,APERTURA: rompe sin volumen,Up,cerro 49152 abajo del rango de apertura 49152-49190; volumen 0.42x el promedio,23.0,10.0,24.8,47.0,,,12.0,59
+2026-12-31 13:00:03|KXBTC15M-26DEC311615-15|RETEST (1 h a favor)|Down,KXBTC15M-26DEC311615-15,RETEST (1 h a favor),Down,volvio al nivel roto 49230 y cerro rechazado,34.0,15.0,37.2,98.7,77.0,582,34.0,58
+2026-12-31 13:02:00|KXBTC15M-26DEC311615-15|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC311615-15,UPTHRUST (Wyckoff),Down,rompio el techo 49233 del rango hasta 49275 y volvio a cerrar adentro en 2 vela(s),36.0,13.0,41.4,98.7,77.0,464,39.0,241
+2026-12-31 13:03:01|KXBTC15M-26DEC311615-15|UPTHRUST (Wyckoff)|Down,KXBTC15M-26DEC311615-15,UPTHRUST (Wyckoff),Down,rompio el techo 49233 del rango hasta 49275 y volvio a cerrar adentro en 3 vela(s),52.0,12.0,56.7,98.7,77.0,404,39.0,180
+2026-12-31 13:03:44|KXBTC15M-26DEC311615-15|ADELANTO (sombra)|Down,KXBTC15M-26DEC311615-15,ADELANTO (sombra),Down,valor justo 46c vs ask 37c,37.0,11.3,46.2,98.7,77.0,360,39.0,137
+2026-12-31 13:06:01|KXBTC15M-26DEC311615-15|COMPRESION|Up,KXBTC15M-26DEC311615-15,COMPRESION,Up,4 velas arriba del objetivo 49189 con techo 49230 tocado 2 veces,61.0,9.0,58.7,99.9,81.0,479,47.0,180
+2026-12-31 13:08:58|KXBTC15M-26DEC311615-15|ADELANTO (sombra)|Up,KXBTC15M-26DEC311615-15,ADELANTO (sombra),Up,valor justo 59c vs ask 45c; fuerte,45.0,6.0,59.2,99.9,81.0,302,47.0,3
+2026-12-31 13:09:01|KXBTC15M-26DEC311615-15|APERTURA: rompe|Down,KXBTC15M-26DEC311615-15,APERTURA: rompe,Down,cerro 49173 abajo del rango de apertura 49175-49275; volumen 0.55x el promedio,53.0,6.0,54.8,98.7,77.0,43,,
+2026-12-31 13:10:01|KXBTC15M-26DEC311615-15|APERTURA: confirmada|Down,KXBTC15M-26DEC311615-15,APERTURA: confirmada,Down,la vela siguiente a la ruptura cerro en 49137; mas alla de 49173,85.0,5.0,80.9,98.7,82.0,1,,
