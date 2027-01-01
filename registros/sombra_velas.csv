@@ -14063,3 +14063,9 @@
 2027-01-01 10:53:01|KXBTC15M-27JAN011400-00|APERTURA: confirmada|Up,KXBTC15M-27JAN011400-00,APERTURA: confirmada,Up,la vela siguiente a la ruptura cerro en 49048; mas alla de 49041,80.0,7.0,79.1,79.0,79.0,1,,
 2027-01-01 10:56:02|KXBTC15M-27JAN011400-00|SPRING (Wyckoff)|Up,KXBTC15M-27JAN011400-00,SPRING (Wyckoff),Up,rompio el piso 48981 del rango hasta 48971 y volvio a cerrar adentro en 2 vela(s),29.0,4.0,41.3,52.0,,,,
 2027-01-01 10:56:02|KXBTC15M-27JAN011400-00|FVG (hueco)|Down,KXBTC15M-27JAN011400-00,FVG (hueco),Down,volvio al borde 48999 del hueco de $36 (hace 1 velas),72.0,4.0,58.7,99.9,76.0,18,89.0,179
+2027-01-01 11:04:01|KXBTC15M-27JAN011415-15|SPRING (Wyckoff)|Up,KXBTC15M-27JAN011415-15,SPRING (Wyckoff),Up,rompio el piso 48908 del rango hasta 48879 y volvio a cerrar adentro en 2 vela(s),26.0,11.0,26.7,42.0,,,21.0,59
+2027-01-01 11:04:01|KXBTC15M-27JAN011415-15|TRAMPA SIGUIENTE|Up,KXBTC15M-27JAN011415-15,TRAMPA SIGUIENTE,Up,cerro afuera de 48900 por 15 y la siguiente adentro,26.0,11.0,26.7,42.0,,,21.0,59
+2027-01-01 11:04:01|KXBTC15M-27JAN011415-15|LINEAS ZALO: TRAMPA en minimo|Up,KXBTC15M-27JAN011415-15,LINEAS ZALO: TRAMPA en minimo,Up,cerro pasando la linea minimo 48908 y la siguiente volvio adentro (rango 10.7x; volumen 1.66x),26.0,11.0,26.7,42.0,,,21.0,59
+2027-01-01 11:05:00|KXBTC15M-27JAN011415-15|COMPRESION|Down,KXBTC15M-27JAN011415-15,COMPRESION,Down,4 velas abajo del objetivo 48974 con piso 48879 tocado 2 veces,79.0,10.0,76.7,99.9,77.0,1,62.0,120
+2027-01-01 11:07:00|KXBTC15M-27JAN011415-15|APERTURA: rompe|Up,KXBTC15M-27JAN011415-15,APERTURA: rompe,Up,cerro 48965 arriba del rango de apertura 48879-48958; volumen 0.51x el promedio,38.0,8.0,39.2,41.0,,,,
+2027-01-01 11:09:01|KXBTC15M-27JAN011415-15|TRAMPA (otra)|Up,KXBTC15M-27JAN011415-15,TRAMPA (otra),Up,rompio 48943 por $7 con volumen 0.75x y volvio adentro,34.0,6.0,31.8,41.0,,,,
