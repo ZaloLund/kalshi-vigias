@@ -14258,3 +14258,9 @@
 2027-01-01 19:08:01|KXBTC15M-27JAN012215-15|APERTURA: rompe sin volumen|Down,KXBTC15M-27JAN012215-15,APERTURA: rompe sin volumen,Down,cerro 47176 arriba del rango de apertura 47075-47166; volumen 0.19x el promedio,48.0,7.0,54.2,57.0,,,48.0,59
 2027-01-01 19:09:01|KXBTC15M-27JAN012215-15|APERTURA: confirmada|Up,KXBTC15M-27JAN012215-15,APERTURA: confirmada,Up,la vela siguiente a la ruptura cerro en 47195; mas alla de 47176,52.0,6.0,52.9,99.9,77.0,20,96.1,119
 2027-01-01 19:09:01|KXBTC15M-27JAN012215-15|RETEST (1 h a favor)|Down,KXBTC15M-27JAN012215-15,RETEST (1 h a favor),Down,volvio al nivel roto 47200 y cerro rechazado,49.0,6.0,47.1,48.0,,,,
+2027-01-01 19:16:01|KXBTC15M-27JAN012230-30|RETEST (1 h no a favor)|Up,KXBTC15M-27JAN012230-30,RETEST (1 h no a favor),Up,volvio al nivel roto 47137 y cerro rechazado,49.0,14.0,47.5,99.9,75.0,616,36.0,120
+2027-01-01 19:16:01|KXBTC15M-27JAN012230-30|LINEAS ZALO: RUPTURA en medio|Down,KXBTC15M-27JAN012230-30,LINEAS ZALO: RUPTURA en medio,Down,cerro pasando la linea medio 47206 y la siguiente se sostuvo (rango 7.1x; volumen 4.78x),52.0,14.0,52.5,75.0,75.0,192,72.0,180
+2027-01-01 19:19:02|KXBTC15M-27JAN012230-30|APERTURA: rompe sin volumen|Up,KXBTC15M-27JAN012230-30,APERTURA: rompe sin volumen,Up,cerro 47133 abajo del rango de apertura 47139-47188; volumen 0.22x el promedio,28.0,11.0,28.3,99.9,75.0,436,27.0,0
+2027-01-01 19:22:02|KXBTC15M-27JAN012230-30|COMPRESION|Down,KXBTC15M-27JAN012230-30,COMPRESION,Down,4 velas abajo del objetivo 47194 con piso 47121 tocado 2 veces,67.0,8.0,66.0,71.0,,,,
+2027-01-01 19:22:02|KXBTC15M-27JAN012230-30|TRAMPA (otra)|Up,KXBTC15M-27JAN012230-30,TRAMPA (otra),Up,rompio 47158 por $8 con volumen 0.1x y volvio adentro,34.0,8.0,34.0,99.9,75.0,256,90.0,300
+2027-01-01 19:23:17|KXBTC15M-27JAN012230-30|ADELANTO (sombra)|Down,KXBTC15M-27JAN012230-30,ADELANTO (sombra),Down,valor justo 56c vs ask 48c,48.0,6.7,56.5,71.0,,,,
