@@ -14213,3 +14213,11 @@
 2027-01-01 17:25:22|KXBTC15M-27JAN012030-30|ADELANTO (sombra)|Down,KXBTC15M-27JAN012030-30,ADELANTO (sombra),Down,valor justo 64c vs ask 55c,55.0,4.6,63.8,53.0,,,4.8,160
 2027-01-01 17:26:01|KXBTC15M-27JAN012030-30|APERTURA: rompe sin volumen|Down,KXBTC15M-27JAN012030-30,APERTURA: rompe sin volumen,Down,cerro 46966 arriba del rango de apertura 46838-46952; volumen 0.37x el promedio,42.0,4.0,50.3,44.0,,,4.8,121
 2027-01-01 17:26:01|KXBTC15M-27JAN012030-30|RETEST (1 h no a favor)|Up,KXBTC15M-27JAN012030-30,RETEST (1 h no a favor),Up,volvio al nivel roto 46900 y cerro rechazado,59.0,4.0,49.7,99.9,75.0,66,68.0,59
+2027-01-01 17:30:15|KXBTC15M-27JAN012045-45|LINEAS ZALO: RUPTURA en maximo|Up,KXBTC15M-27JAN012045-45,LINEAS ZALO: RUPTURA en maximo,Up,cerro pasando la linea maximo 47031 y la siguiente se sostuvo (rango 8.0x; volumen 2.28x),43.0,14.8,42.5,99.9,76.0,441,32.0,46
+2027-01-01 17:31:17|KXBTC15M-27JAN012045-45|ADELANTO (sombra)|Down,KXBTC15M-27JAN012045-45,ADELANTO (sombra),Down,valor justo 68c vs ask 58c,58.0,13.7,68.5,63.0,,,43.0,164
+2027-01-01 17:32:01|KXBTC15M-27JAN012045-45|RETEST (1 h no a favor)|Up,KXBTC15M-27JAN012045-45,RETEST (1 h no a favor),Up,volvio al nivel roto 47000 y cerro rechazado,40.0,13.0,38.6,99.9,76.0,335,92.7,539
+2027-01-01 17:34:01|KXBTC15M-27JAN012045-45|APERTURA: rompe|Up,KXBTC15M-27JAN012045-45,APERTURA: rompe,Up,cerro 47108 arriba del rango de apertura 47020-47087; volumen 0.64x el promedio,57.0,11.0,56.4,99.9,76.0,215,92.7,420
+2027-01-01 17:35:00|KXBTC15M-27JAN012045-45|APERTURA: confirmada|Up,KXBTC15M-27JAN012045-45,APERTURA: confirmada,Up,la vela siguiente a la ruptura cerro en 47115; mas alla de 47108,60.0,10.0,58.6,99.9,76.0,156,92.7,360
+2027-01-01 17:36:02|KXBTC15M-27JAN012045-45|TRAMPA (ruptura contra 1 h)|Down,KXBTC15M-27JAN012045-45,TRAMPA (ruptura contra 1 h),Down,rompio 47100 por $8 con volumen 0.59x y volvio adentro,54.0,9.0,51.4,54.0,,,21.0,359
+2027-01-01 17:36:02|KXBTC15M-27JAN012045-45|DOBLE TECHO|Down,KXBTC15M-27JAN012045-45,DOBLE TECHO,Down,segundo toque en 47118 (antes 47118),54.0,9.0,51.4,54.0,,,21.0,359
+2027-01-01 17:41:01|KXBTC15M-27JAN012045-45|FVG (hueco)|Up,KXBTC15M-27JAN012045-45,FVG (hueco),Up,volvio al borde 47160 del hueco de $20 (hace 2 velas),92.8,4.0,89.6,99.9,93.5,1,78.0,60
